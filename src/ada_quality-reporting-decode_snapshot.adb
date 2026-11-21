@@ -3,6 +3,21 @@ separate (Ada_Quality.Reporting)
    procedure Decode_Snapshot (Item : in out Session; Rows : in out Entity_Table_Array) is
       Digest : Interfaces.Unsigned_64 := 16#CBF2_9CE4_8422_2325#;
       Known_Projects : Run_Index_Maps.Map;
+      procedure Decode_Metadata is
+      begin
+         if Natural (Rows (Metadata_Table).Length) /= 1 then
+            raise Integrity_Error with "database must contain exactly one schema metadata row";
+         end if;
+         declare
+            Value : constant String := Database_Identity (Rows (Metadata_Table).First_Element);
+         begin
+            if Value = "" then
+               raise Integrity_Error with "database identity metadata is malformed";
+            end if;
+            Item.Database_Id := To_Unbounded_String (Value);
+         end;
+      end Decode_Metadata;
+
       procedure Index_Rows is
       begin
          Hash (Digest, "ada-quality-snapshot-identity-v2");
@@ -181,6 +196,7 @@ separate (Ada_Quality.Reporting)
          end loop;
       end Decode_Details;
    begin
+      Decode_Metadata;
       Index_Rows;
       Decode_Projects;
       Decode_Runs;

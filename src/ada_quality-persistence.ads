@@ -32,8 +32,8 @@ private package Ada_Quality.Persistence is
    Metadata_Table          : constant Positive := 8;
    --  Schema metadata table index.
 
-   Current_Schema_Version : constant Positive := 5;
-   --  Logical schema version written by this implementation. Version 5 adds canonical project tags.
+   Current_Schema_Version : constant Positive := 6;
+   --  Logical schema version written by this implementation. Version 6 adds a durable database identity.
 
    Lossless_Evidence_Format : constant String := "3";
    --  Run payload marker for escaped key-value result and finding payloads.
@@ -117,6 +117,12 @@ private package Ada_Quality.Persistence is
 
    function Metadata_Row_Is_Valid (Row : Entity) return Boolean;
    --  Validate the invariant fields of the single schema metadata row.
+
+   function Database_Identity (Row : Entity) return String;
+   --  Return the canonical non-nil UUID bound to current schema metadata, or an empty string when invalid.
+
+   function New_Database_Identity return String;
+   --  Generate a canonical non-nil UUID for a new or migrated database.
 
    function Project_Row_Is_Valid (Row : Entity) return Boolean;
    --  Validate a project registry row independently of cross-row ownership.

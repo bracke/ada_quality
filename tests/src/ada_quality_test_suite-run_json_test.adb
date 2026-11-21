@@ -342,7 +342,8 @@ begin
          "assessment aliases conform to their schema");
       Assert_JSON_Contract
         (Ada_Quality.JSON_Reports.Render_Statistics
-           (Stats), "database-statistics.schema.json",
+           (Stats, "01234567-89ab-4def-8123-456789abcdef", "fnv1a64:0123456789abcdef"),
+         "database-statistics.schema.json",
          "database statistics conform to their schema");
 
       Project_Tools.Files.Delete_File_If_Present (DB_Path);

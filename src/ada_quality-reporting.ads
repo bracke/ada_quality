@@ -29,7 +29,7 @@ package Ada_Quality.Reporting is
    Limit_Error     : exception;
    --  Raised when the snapshot exceeds a configured resource limit.
 
-   Supported_Schema : constant Positive := 5;
+   Supported_Schema : constant Positive := 6;
    --  The only logical schema version a reporting session accepts.
 
    type Load_Limits is record
@@ -212,7 +212,7 @@ package Ada_Quality.Reporting is
    --  @param Limits Resource limits.
    --  @exception Reporting_Error Path is empty, missing, not a regular file, or unreadable.
    --  @exception Busy_Error A writer holds the database lock.
-   --  @exception Schema_Error The schema is missing, incomplete, or not version 5.
+   --  @exception Schema_Error The schema is missing, incomplete, or not version 6.
    --  @exception Integrity_Error Evidence is corrupt or the database requires recovery.
    --  @exception Limit_Error A load limit is exceeded.
 
@@ -268,6 +268,11 @@ package Ada_Quality.Reporting is
    --  Return the validated schema version of the snapshot.
    --  @param Item Open session.
    --  @return Persisted logical schema version.
+
+   function Database_Identity (Item : Session) return String;
+   --  Return the durable identity of the opened database.
+   --  @param Item Open session.
+   --  @return Canonical non-nil UUID preserved across relocation and physical backup restoration.
 
    function Snapshot_Identity (Item : Session) return String;
    --  Return a deterministic digest of every loaded row.
@@ -456,6 +461,7 @@ private
    type Session is new Ada.Finalization.Limited_Controlled with record
       Opened     : Boolean := False;
       Version    : Positive := Supported_Schema;
+      Database_Id : UString;
       Identity   : UString;
       Stats      : Snapshot_Statistics;
       All_Projects : Project_Vectors.Vector;

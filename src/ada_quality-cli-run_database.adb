@@ -309,7 +309,10 @@ function Run_Database
                   Terminal_Styles.Set_Color_Policy (Terminal_Styles.Color_Never);
                   Emit_Document
                     (Ada_Quality.JSON_Reports.Render_Statistics
-                       (Stats, Pretty => True));
+                       (Stats,
+                        Ada_Quality.Reporting.Database_Identity (Session),
+                        Ada_Quality.Reporting.Snapshot_Identity (Session),
+                        Pretty => True));
                else
                   Emit_Document
                     ("projects" & Natural'Image (Stats.Projects) & ASCII.LF &

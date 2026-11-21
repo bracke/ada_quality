@@ -1,7 +1,7 @@
 # Database
 
-The persistent store uses the sibling Ada `database` crate. Schema version 5 contains exactly eight logical typed
-tables and has explicit atomic migrations from versions 1 through 4:
+The persistent store uses the sibling Ada `database` crate. Schema version 6 contains exactly eight logical typed
+tables and has explicit atomic migrations from versions 1 through 5:
 
 1. `projects`
 2. `assessment_runs`
@@ -30,6 +30,11 @@ events are counted separately from the required started/terminal lifecycle pair 
 
 Version 5 stores sorted project tags beside each canonical path. Migration preserves project identities and all
 assessment evidence while assigning an empty tag set to existing projects.
+
+Version 6 binds a canonical non-nil UUID to the schema metadata row. It is the authoritative database identity,
+persists when a database is relocated or restored from a physical backup, and distinguishes a replacement database
+created at the same path. `Ada_Quality.Reporting.Database_Identity` exposes it independently of the mutable snapshot
+digest; `database stats --format json` emits both identities in its version-2 document.
 
 Measurement state records include the value kind, indicator-contract version, and measurement-method version. This
 is an evidence-format extension within schema 3 rather than a table-layout change; existing rows retain explicit

@@ -181,6 +181,8 @@ package body Ada_Quality.JSON_Reports is
       Pretty : Boolean := False) return String is separate;
    function Render_Statistics
      (Item : Ada_Quality.Reporting.Snapshot_Statistics;
+      Database_Identity : String;
+      Snapshot_Identity : String;
       Pretty : Boolean := False) return String is separate;
    function Render_Indicators
      (Filter_Category : Boolean := False;

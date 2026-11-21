@@ -36,7 +36,7 @@ begin
    if Ada.Directories.Exists (Relocated_Root) then Project_Tools.Files.Delete_Tree (Relocated_Root); end if;
    Ada_Quality.Storage.Open (Store, Path);
    Ada_Quality.Storage.Integrity.Check (Store);
-   Assert (Ada_Quality.Storage.Integrity.Schema_Version (Store) = 5,
+   Assert (Ada_Quality.Storage.Integrity.Schema_Version (Store) = 6,
      "new databases use the current migrated schema version");
    Raised := False;
    begin

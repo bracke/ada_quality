@@ -59,7 +59,8 @@ package body Ada_Quality.Storage is
          Database.Transactions.Begin_Write (Item.DB, Tx);
          Status := Entity_Tables.Insert
            (Tx, Item.DB, Item.Schemas (Metadata_Table),
-            (Id => 1, Parent_Id => 0, Kind => WW ("schema_version"), State => WW ("active"),
+            (Id => 1, Parent_Id => 0, Kind => WW ("schema_version"),
+             State => WW ("database_id=" & New_Database_Identity),
              Payload => WW (Current_Schema_Version), Active => True));
          if not Database.Status.Is_Ok (Status) then
             Database.Transactions.Rollback (Tx);
@@ -80,6 +81,74 @@ package body Ada_Quality.Storage is
       end loop;
    end Load_Schemas;
 
+   procedure Migrate_Legacy_Assessments
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction) is
+      Cursor : Entity_Tables.Cursor;
+      Legacy : Entity_Vectors.Vector;
+      Status : Database.Status.Result;
+   begin
+      Status := Entity_Tables.Scan
+        (Tx, Item.DB, Item.Schemas (Assessments_Table), Database.Predicates.True_Predicate, Cursor);
+      Require_OK (Status, "scan legacy assessments");
+      while Entity_Tables.Has_Element (Cursor) loop
+         Legacy.Append (Entity_Tables.Element (Cursor));
+         Status := Entity_Tables.Next
+           (Tx, Item.DB, Item.Schemas (Assessments_Table), Database.Predicates.True_Predicate, Cursor);
+         Require_OK (Status, "advance legacy assessment scan");
+      end loop;
+      for Assessment_Row of Legacy loop
+         declare
+            Payload : constant String := S (Assessment_Row.Payload);
+            Split   : constant Natural := Ada.Strings.Fixed.Index (Payload, "|");
+            Updated : Entity := Assessment_Row;
+         begin
+            if Field (Payload, "source") = ""
+              and then Split > Payload'First
+              and then Split < Payload'Last
+            then
+               Updated.Payload := WW
+                 (Assessment_Payload
+                    (Payload (Payload'First .. Split - 1), Payload (Split + 1 .. Payload'Last), ""));
+               Require_OK
+                 (Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Assessments_Table), Updated),
+                  "migrate legacy assessment fingerprints");
+            end if;
+         end;
+      end loop;
+   end Migrate_Legacy_Assessments;
+
+   procedure Migrate_Project_Tags
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction) is
+      Cursor   : Entity_Tables.Cursor;
+      Projects : Entity_Vectors.Vector;
+      Status   : Database.Status.Result;
+   begin
+      Status := Entity_Tables.Scan
+        (Tx, Item.DB, Item.Schemas (Projects_Table), Database.Predicates.True_Predicate, Cursor);
+      Require_OK (Status, "scan projects for tag migration");
+      while Entity_Tables.Has_Element (Cursor) loop
+         Projects.Append (Entity_Tables.Element (Cursor));
+         Status := Entity_Tables.Next
+           (Tx, Item.DB, Item.Schemas (Projects_Table), Database.Predicates.True_Predicate, Cursor);
+         Require_OK (Status, "advance project tag migration");
+      end loop;
+      for Project_Row of Projects loop
+         declare
+            Updated : Entity := Project_Row;
+            Existing_Path, Existing_Tags : Unbounded_String;
+         begin
+            if not Decode_Project_Payload
+              (S (Project_Row.Payload), Existing_Path, Existing_Tags)
+            then
+               Updated.Payload := WW (Project_Payload (S (Project_Row.Payload), ""));
+            end if;
+            Require_OK
+              (Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Projects_Table), Updated),
+               "migrate project tags");
+         end;
+      end loop;
+   end Migrate_Project_Tags;
+
    procedure Migrate (Item : in out Store) is
       Tx     : Database.Transactions.Transaction;
       Row    : Entity;
@@ -89,70 +158,22 @@ package body Ada_Quality.Storage is
       Status := Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Metadata_Table), 1, Row);
       Require_OK (Status, "read schema version for migration");
       if S (Row.Payload) = Current_Schema_Version then
+         if not Metadata_Row_Is_Valid (Row) then
+            Database.Transactions.Rollback (Tx);
+            raise Storage_Error with "current schema metadata is malformed";
+         end if;
          Require_OK (Database.Transactions.Commit (Tx), "complete schema version check");
-      elsif S (Row.Payload) in "1" | "2" | "3" | "4" then
+      elsif S (Row.Payload) in "1" | "2" | "3" | "4" | "5" then
+         if S (Row.State) /= "active" then
+            Database.Transactions.Rollback (Tx);
+            raise Storage_Error with "legacy schema metadata is malformed";
+         end if;
          if S (Row.Payload) = "1" then
-            declare
-               Cursor : Entity_Tables.Cursor;
-               Legacy : Entity_Vectors.Vector;
-            begin
-               Status := Entity_Tables.Scan
-                 (Tx, Item.DB, Item.Schemas (Assessments_Table), Database.Predicates.True_Predicate, Cursor);
-               Require_OK (Status, "scan legacy assessments");
-               while Entity_Tables.Has_Element (Cursor) loop
-                  Legacy.Append (Entity_Tables.Element (Cursor));
-                  Status := Entity_Tables.Next
-                    (Tx, Item.DB, Item.Schemas (Assessments_Table), Database.Predicates.True_Predicate, Cursor);
-                  Require_OK (Status, "advance legacy assessment scan");
-               end loop;
-               for Assessment_Row of Legacy loop
-                  declare
-                     Payload : constant String := S (Assessment_Row.Payload);
-                     Split   : constant Natural := Ada.Strings.Fixed.Index (Payload, "|");
-                     Updated : Entity := Assessment_Row;
-                  begin
-                     if Field (Payload, "source") = "" and then Split > Payload'First and then Split < Payload'Last then
-                        Updated.Payload := WW
-                          (Assessment_Payload
-                             (Payload (Payload'First .. Split - 1), Payload (Split + 1 .. Payload'Last), ""));
-                        Status := Entity_Tables.Update
-                          (Tx, Item.DB, Item.Schemas (Assessments_Table), Updated);
-                        Require_OK (Status, "migrate legacy assessment fingerprints");
-                     end if;
-                  end;
-               end loop;
-            end;
+            Migrate_Legacy_Assessments (Item, Tx);
          end if;
          --  Version 5 changes only the project payload, preserving the canonical path and adding an empty tag set.
-         declare
-            Cursor   : Entity_Tables.Cursor;
-            Projects : Entity_Vectors.Vector;
-         begin
-            Status := Entity_Tables.Scan
-              (Tx, Item.DB, Item.Schemas (Projects_Table), Database.Predicates.True_Predicate, Cursor);
-            Require_OK (Status, "scan projects for tag migration");
-            while Entity_Tables.Has_Element (Cursor) loop
-               Projects.Append (Entity_Tables.Element (Cursor));
-               Status := Entity_Tables.Next
-                 (Tx, Item.DB, Item.Schemas (Projects_Table), Database.Predicates.True_Predicate, Cursor);
-               Require_OK (Status, "advance project tag migration");
-            end loop;
-            for Project_Row of Projects loop
-               declare
-                  Updated : Entity := Project_Row;
-                  Existing_Path, Existing_Tags : Unbounded_String;
-               begin
-                  if not Decode_Project_Payload
-                    (S (Project_Row.Payload), Existing_Path, Existing_Tags)
-                  then
-                     Updated.Payload := WW (Project_Payload (S (Project_Row.Payload), ""));
-                  end if;
-                  Require_OK
-                    (Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Projects_Table), Updated),
-                     "migrate project tags");
-               end;
-            end loop;
-         end;
+         Migrate_Project_Tags (Item, Tx);
+         Row.State := WW ("database_id=" & New_Database_Identity);
          Row.Payload := WW (Current_Schema_Version);
          Status := Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Metadata_Table), Row);
          Require_OK (Status, "migrate schema metadata to the current version");
@@ -281,6 +302,9 @@ package body Ada_Quality.Storage is
       Status := Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Metadata_Table), 1, Row);
       Require_OK (Status, "read schema version for migration fixture");
       Row.Payload := WW (Ada.Strings.Fixed.Trim (Positive'Image (Version), Ada.Strings.Both));
+      if Version < Ada_Quality.Persistence.Current_Schema_Version then
+         Row.State := WW ("active");
+      end if;
       Status := Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Metadata_Table), Row);
       Require_OK (Status, "write schema version migration fixture");
       Require_OK (Database.Transactions.Commit (Tx), "commit schema version migration fixture");

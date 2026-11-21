@@ -401,7 +401,10 @@ package body Ada_Quality_Reporting_Tests is
          Before : constant File_States := Capture (Directory & "/db");
       begin
          Reporting.Open (Session, Path);
-         Assert (Reporting.Supported_Schema_Version (Session) = 5, "reporting reads schema version 5");
+         Assert (Reporting.Supported_Schema_Version (Session) = 6, "reporting reads schema version 6");
+         Assert
+           (Reporting.Database_Identity (Session)'Length = 36,
+            "reporting exposes the durable canonical database UUID");
          Assert (Reporting.Projects (Session).Length = 1, "one project is visible");
          Assert (Reporting.Projects (Session).First_Element.Enabled, "the project is enabled");
          Assert_Visitors (Session, Project, Run_Id);
@@ -445,10 +448,14 @@ package body Ada_Quality_Reporting_Tests is
          end;
          declare
             First_Identity : constant String := Reporting.Snapshot_Identity (Session);
+            First_Database : constant String := Reporting.Database_Identity (Session);
             Again          : Reporting.Session;
          begin
             Reporting.Open (Again, Path);
             Assert (Reporting.Snapshot_Identity (Again) = First_Identity, "snapshot identity is deterministic");
+            Assert
+              (Reporting.Database_Identity (Again) = First_Database,
+               "database identity survives close and reopen");
             Assert (First_Identity'Length = 24, "snapshot identity is a 64-bit digest");
             Reporting.Close (Again);
          end;
@@ -482,6 +489,9 @@ package body Ada_Quality_Reporting_Tests is
          Assert
            (Reporting.Snapshot_Identity (Alias_Session) /= Reporting.Snapshot_Identity (Pair_Session),
             "length-framed snapshot fields distinguish separator-aliasing row streams");
+         Assert
+           (Reporting.Database_Identity (Alias_Session) /= Reporting.Database_Identity (Pair_Session),
+            "independent databases receive distinct durable identities");
          Reporting.Close (Alias_Session);
          Reporting.Close (Pair_Session);
       end;
@@ -540,6 +550,7 @@ package body Ada_Quality_Reporting_Tests is
       Directory : constant String := Fixture ("schema");
       Path      : constant String := Directory & "/quality.db";
       Store     : Storage.Store;
+      Session   : Reporting.Session;
       Project   : Positive;
    begin
       Fresh (Directory);
@@ -555,8 +566,22 @@ package body Ada_Quality_Reporting_Tests is
          Assert (Same (Before, Capture (Directory)), "an older schema is not migrated by reporting");
       end;
       Storage.Open (Store, Path, Create_If_Missing => False);
-      Assert (Integrity.Schema_Version (Store) = 5,
-        "normal storage migrates version 2 to 5");
+      Assert (Integrity.Schema_Version (Store) = 6,
+        "normal storage migrates version 2 to 6");
+      Storage.Close (Store);
+      Reporting.Open (Session, Path);
+      declare
+         Migrated_Identity : constant String := Reporting.Database_Identity (Session);
+      begin
+         Assert (Migrated_Identity'Length = 36, "migration creates a durable database identity");
+         Reporting.Close (Session);
+         Reporting.Open (Session, Path);
+         Assert
+           (Reporting.Database_Identity (Session) = Migrated_Identity,
+            "a migrated database identity is stable on subsequent opens");
+         Reporting.Close (Session);
+      end;
+      Storage.Open (Store, Path, Create_If_Missing => False);
       Storage_Testing.Set_Schema_Version (Store, 99);
       Storage.Close (Store);
       declare

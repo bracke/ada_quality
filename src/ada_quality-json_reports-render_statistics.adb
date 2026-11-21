@@ -1,6 +1,8 @@
 separate (Ada_Quality.JSON_Reports)
 function Render_Statistics
      (Item : Ada_Quality.Reporting.Snapshot_Statistics;
+      Database_Identity : String;
+      Snapshot_Identity : String;
       Pretty : Boolean := False) return String
    is
       Doc : Document;
@@ -10,8 +12,10 @@ function Render_Statistics
          Doc.Insert (Root, Name, Doc.New_Integer (Value));
       end Add;
    begin
-      Add ("schema_version", 1);
+      Add ("schema_version", 2);
       Doc.Insert (Root, "kind", Doc.New_String ("database-statistics"));
+      Doc.Insert (Root, "database_identity", Doc.New_String (Database_Identity));
+      Doc.Insert (Root, "snapshot_identity", Doc.New_String (Snapshot_Identity));
       Add ("projects", Long_Long_Integer (Item.Projects));
       Add ("assessments", Long_Long_Integer (Item.Assessments));
       Add ("results", Long_Long_Integer (Item.Results));

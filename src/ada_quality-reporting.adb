@@ -235,9 +235,6 @@ package body Ada_Quality.Reporting is
             Meta : constant Entity := Rows (Metadata_Table).First_Element;
             Text : constant String := S (Meta.Payload);
          begin
-            if not Metadata_Row_Is_Valid (Meta) then
-               raise Integrity_Error with "schema metadata is malformed: " & Path;
-            end if;
             Version := Positive'Value (Text);
             if Ada.Strings.Fixed.Trim (Positive'Image (Version), Ada.Strings.Both) /= Text then
                raise Constraint_Error;
@@ -251,6 +248,9 @@ package body Ada_Quality.Reporting is
               "unsupported schema version" & Positive'Image (Version) & "; reporting requires version" &
               Positive'Image (Supported_Schema) &
               (if Version < Supported_Schema then " (open the database with ada-quality to migrate it)" else "");
+         end if;
+         if not Metadata_Row_Is_Valid (Rows (Metadata_Table).First_Element) then
+            raise Integrity_Error with "schema metadata is malformed: " & Path;
          end if;
       end Load_Version;
 
@@ -331,6 +331,7 @@ package body Ada_Quality.Reporting is
    begin
       Item.Opened := False;
       Item.Version := Supported_Schema;
+      Item.Database_Id := Null_Unbounded_String;
       Item.Identity := Null_Unbounded_String;
       Item.Stats := (others => <>);
       Item.All_Projects.Clear;
@@ -524,6 +525,12 @@ package body Ada_Quality.Reporting is
       Require_Open (Item);
       return Item.Version;
    end Supported_Schema_Version;
+
+   function Database_Identity (Item : Session) return String is
+   begin
+      Require_Open (Item);
+      return To_String (Item.Database_Id);
+   end Database_Identity;
 
    function Snapshot_Identity (Item : Session) return String is
    begin

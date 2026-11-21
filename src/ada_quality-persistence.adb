@@ -3,7 +3,9 @@ with Ada.Containers.Ordered_Sets;
 with Ada.Strings.Fixed;
 with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
 with Ada_Quality.Indicators;
+with Database.Status;
 with Database.Types;
+with Database.UUIDs;
 
 package body Ada_Quality.Persistence is
    use Ada.Strings.Unbounded;
@@ -71,9 +73,45 @@ package body Ada_Quality.Persistence is
    function S (Text : Unbounded_Wide_Wide_String) return String is
      (Decode (To_Wide_Wide_String (Text)));
 
+   Database_Identity_Prefix : constant String := "database_id=";
+
+   function Database_Identity (Row : Entity) return String is
+      State : constant String := S (Row.State);
+   begin
+      if State'Length <= Database_Identity_Prefix'Length
+        or else State (State'First .. State'First + Database_Identity_Prefix'Length - 1) /=
+          Database_Identity_Prefix
+      then
+         return "";
+      end if;
+      declare
+         Text   : constant String := State (State'First + Database_Identity_Prefix'Length .. State'Last);
+         Value  : Database.UUIDs.UUID;
+         Status : constant Database.Status.Result := Database.UUIDs.Parse_UUID (Encode (Text), Value);
+      begin
+         if not Database.Status.Is_Ok (Status)
+           or else Database.UUIDs.Compare (Value, Database.UUIDs.Nil_UUID) = 0
+           or else Decode (Database.UUIDs.UUID_To_String (Value)) /= Text
+         then
+            return "";
+         end if;
+         return Text;
+      end;
+   end Database_Identity;
+
+   function New_Database_Identity return String is
+      Value : Database.UUIDs.UUID := Database.UUIDs.Generate_UUID;
+   begin
+      while Database.UUIDs.Compare (Value, Database.UUIDs.Nil_UUID) = 0 loop
+         Value := Database.UUIDs.Generate_UUID;
+      end loop;
+      return Decode (Database.UUIDs.UUID_To_String (Value));
+   end New_Database_Identity;
+
    function Metadata_Row_Is_Valid (Row : Entity) return Boolean is
-     (Row.Id = 1 and then Row.Parent_Id = 0 and then S (Row.Kind) = "schema_version" and then
-      S (Row.State) = "active" and then Row.Active);
+     (Row.Id = 1 and then Row.Parent_Id = 0 and then S (Row.Kind) = "schema_version" and then Row.Active and then
+      ((S (Row.Payload) in "1" | "2" | "3" | "4" | "5" and then S (Row.State) = "active")
+       or else (S (Row.Payload) = "6" and then Database_Identity (Row) /= "")));
 
    function Project_Tag_Is_Valid (Name : String) return Boolean is
    begin

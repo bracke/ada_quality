@@ -69,6 +69,8 @@ package Ada_Quality.JSON_Reports is
 
    function Render_Statistics
      (Item : Ada_Quality.Reporting.Snapshot_Statistics;
+      Database_Identity : String;
+      Snapshot_Identity : String;
       Pretty : Boolean := False) return String;
 
    function Render_Indicators

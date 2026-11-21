@@ -29,6 +29,7 @@ Every later query is a pure function of that in-memory snapshot. Failures raise 
 | `Runs` | Run metadata in every lifecycle state with fingerprints, optional UTC `Started_At` and `Finished_At`, and evidence format. |
 | `Read_Assessment` | A completed assessment with exactly 33 results in registry order, typed measurements and findings, and typed executions. |
 | `Supported_Schema_Version` | The validated schema version. |
+| `Database_Identity` | Canonical durable UUID from the validated metadata row. |
 | `Snapshot_Identity` | FNV-1a digest of versioned, length-framed fields from every loaded row. |
 | `History_Items`, `Read_History_Evidence`, `All_Measurements` | Rows in the shapes `Ada_Quality.History` consumes. |
 | `Results`, `Measurements`, `Findings`, `Events` | Indexed validated detail rows for one run. |
@@ -75,7 +76,7 @@ The entity layout, codecs, lifecycle transition classifier, and lifecycle cardin
 package `Ada_Quality.Persistence`, shared by `Storage` and `Reporting`. The writable integrity command and read-only
 reporting path therefore accept exactly the same metadata and event vocabulary.
 
-## Schema versions 4 and 5
+## Schema versions 4 through 6
 
 Schema 4 is reached by an atomic metadata migration from versions 1 through 3. It adds canonical append-only alias
 events for completed assessments. Reporting validates global alias uniqueness and resolves either a positive numeric
@@ -83,6 +84,10 @@ identity or an alias without changing comparison chronology or evidence.
 
 Schema 5 atomically converts each raw project path into a canonical path-and-tags payload. Reporting exposes the
 sorted tag list while keeping the eight-table catalog and every assessment row unchanged.
+
+Schema 6 atomically assigns every database a canonical non-nil UUID. The identity survives reopen, relocation, and
+faithful backup; a newly created database at the same path receives a different identity. Reporting validates and
+exposes it independently of the mutable snapshot digest.
 
 `Ada_Quality.Indicators.Measurement_Unit` names the unit of each indicator's numeric measurement (`none` for
 Boolean indicators).

@@ -88,6 +88,8 @@ package body Ada_Quality.JSON is
       renames Ada_Quality.JSON_Reports.Render_Discovery;
    function Render_Statistics
      (Item : Ada_Quality.Reporting.Snapshot_Statistics;
+      Database_Identity : String;
+      Snapshot_Identity : String;
       Pretty : Boolean := False) return String
       renames Ada_Quality.JSON_Reports.Render_Statistics;
    function Render_Indicators
