@@ -136,6 +136,57 @@ package body Ada_Quality.Workspaces is
             Full (Full'First + Root'Length) = '/');
       end Inside_Staging_Root;
 
+      function Repository_Root (Path : String) return String is
+         Current : Unbounded_String := To_Unbounded_String (Ada.Directories.Full_Name (Path));
+      begin
+         loop
+            declare
+               Here   : constant String := To_String (Current);
+               Marker : constant String := Here & "/.git";
+               Parent : constant String := Ada.Directories.Containing_Directory (Here);
+            begin
+               if Project_Tools.Files.File_Exists (Marker & "/HEAD") or else
+                 Project_Tools.Files.File_Exists (Marker)
+               then
+                  return Here;
+               elsif Parent = Here or else Parent'Length = 0 then
+                  return "";
+               end if;
+               Current := To_Unbounded_String (Parent);
+            end;
+         end loop;
+      exception
+         when others =>  --  A malformed or inaccessible parent is not a repository contract.
+            return "";
+      end Repository_Root;
+
+      function Staged_Repository_Root
+        (Repository, Crate, Staged_Crate : String) return String
+      is
+         Source_Path : Unbounded_String := To_Unbounded_String (Crate);
+         Staged_Path : Unbounded_String := To_Unbounded_String (Staged_Crate);
+      begin
+         while To_String (Source_Path) /= Repository loop
+            declare
+               Source_Parent : constant String :=
+                 Ada.Directories.Containing_Directory (To_String (Source_Path));
+               Staged_Parent : constant String :=
+                 Ada.Directories.Containing_Directory (To_String (Staged_Path));
+            begin
+               if Source_Parent = To_String (Source_Path) then
+                  raise Workspace_Error with "local pin repository does not contain its crate";
+               end if;
+               Source_Path := To_Unbounded_String (Source_Parent);
+               Staged_Path := To_Unbounded_String (Staged_Parent);
+            end;
+         end loop;
+         if not Inside_Staging_Root (To_String (Staged_Path)) then
+            raise Workspace_Error with
+              "local pin repository must remain inside the isolated staging container";
+         end if;
+         return To_String (Staged_Path);
+      end Staged_Repository_Root;
+
       procedure Copy_Crate (From, Into : String; Pin_Depth : Positive);
 
       procedure Copy_Pins
@@ -454,18 +505,25 @@ package body Ada_Quality.Workspaces is
         (From, Into : String;
          Pin_Depth : Positive)
       is
-         Canonical : constant String := Ada.Directories.Full_Name (From);
-         Manifest  : constant String := Project_Tools.Files.Join (Canonical, "alire.toml");
-         Lockfile  : constant String := Project_Tools.Files.Join (Canonical, "alire/alire.lock");
+         Canonical  : constant String := Ada.Directories.Full_Name (From);
+         Repository : constant String := Repository_Root (Canonical);
+         Copy_From  : constant String := (if Repository'Length = 0 then Canonical else Repository);
+         Copy_Into  : constant String :=
+           (if Repository'Length = 0 then Into
+            else Staged_Repository_Root (Repository, Canonical, Into));
+         Manifest   : constant String := Project_Tools.Files.Join (Canonical, "alire.toml");
+         Lockfile   : constant String := Project_Tools.Files.Join (Canonical, "alire/alire.lock");
       begin
          if Seen_Before (Canonical) then
-            if not Project_Tools.Files.Exists (Into) then
-               Copy_Tree (Canonical, Into, 1);
+            if not Project_Tools.Files.Exists (Copy_Into) then
+               Copy_Tree (Copy_From, Copy_Into, 1);
             end if;
             return;
          end if;
          Seen.Append (To_Unbounded_String (Canonical));
-         Copy_Tree (Canonical, Into, 1);
+         if not Project_Tools.Files.Exists (Copy_Into) then
+            Copy_Tree (Copy_From, Copy_Into, 1);
+         end if;
          if Project_Tools.Files.File_Exists (Manifest) then
             Copy_Pins (Canonical, Into, Manifest, Pin_Depth);
          end if;

@@ -6,6 +6,7 @@ declare
    Root       : constant String := Fixture_Root & "/symlink_test";
    Outside    : constant String := Fixture_Root & "/symlink_outside";
    Shared     : constant String := Fixture_Root & "/nested_pin_shared";
+   Monorepo   : constant String := Fixture_Root & "/pin_monorepo";
    Before     : Ada.Strings.Unbounded.Unbounded_String;
    With_Links : Ada.Strings.Unbounded.Unbounded_String;
    State_Before : Ada.Strings.Unbounded.Unbounded_String;
@@ -87,6 +88,7 @@ begin
    Project_Tools.Files.Delete_Tree (Root);
    Project_Tools.Files.Delete_Tree (Outside);
    Project_Tools.Files.Delete_Tree (Shared);
+   Project_Tools.Files.Delete_Tree (Monorepo);
    Ada.Directories.Create_Path (Root & "/src");
    Ada.Directories.Create_Path (Root & "/alire");
    Ada.Directories.Create_Path (Outside & "/nested");
@@ -126,6 +128,34 @@ begin
      (Ada_Quality.Workspaces.Path (Stage) & "/../nested_pin_shared/src/shared.ads"),
      "staging accepts nested parent paths that normalize inside the private container");
    Ada_Quality.Workspaces.Cleanup (Stage);
+   Ada.Directories.Create_Path (Monorepo & "/.git");
+   Project_Tools.Files.Write_Text_File (Monorepo & "/.git/HEAD", "ref: refs/heads/main" & ASCII.LF);
+   Ada.Directories.Create_Path (Monorepo & "/framework");
+   Ada.Directories.Create_Path (Monorepo & "/core");
+   Project_Tools.Files.Write_Text_File
+     (Monorepo & "/framework/alire.toml", "name = ""framework""" & ASCII.LF &
+      "version = ""0.1.0""" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Monorepo & "/framework/framework.gpr", "with ""../core/core.gpr"";" & ASCII.LF &
+      "project Framework is end Framework;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Monorepo & "/core/core.gpr", "project Core is end Core;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/alire.toml", "name = ""local""" & ASCII.LF &
+      "version = ""0.1.0""" & ASCII.LF & "[[pins]]" & ASCII.LF &
+      "framework = { path = ""../pin_monorepo/framework"" }" & ASCII.LF);
+   Ada_Quality.Workspaces.Prepare (Stage, Root, "repository-pin-test");
+   Assert (Project_Tools.Files.File_Exists
+     (Ada_Quality.Workspaces.Path (Stage) & "/../pin_monorepo/core/core.gpr"),
+     "staging preserves the source layout of a pinned repository subcrate");
+   Assert (not Project_Tools.Files.Exists
+     (Ada_Quality.Workspaces.Path (Stage) & "/../pin_monorepo/.git"),
+     "staging excludes repository metadata from a pinned source layout");
+   Ada_Quality.Workspaces.Cleanup (Stage);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/alire.toml", "name = ""local""" & ASCII.LF &
+      "version = ""0.1.0""" & ASCII.LF & "[[pins]]" & ASCII.LF &
+      "dependency = { path = ""../symlink_outside"" }" & ASCII.LF);
    declare
       Oversized : constant String := Outside & "/oversized.bin";
       File      : Ada.Streams.Stream_IO.File_Type;
@@ -294,6 +324,7 @@ begin
    Project_Tools.Files.Delete_Tree (Root);
    Project_Tools.Files.Delete_Tree (Outside);
    Project_Tools.Files.Delete_Tree (Shared);
+   Project_Tools.Files.Delete_Tree (Monorepo);
    Project_Tools.Files.Delete_Tree (Deep_Root);
    for J in 1 .. 129 loop
       Append (Deep_Path, "/d" & Natural'Image (J));
