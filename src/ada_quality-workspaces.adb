@@ -125,15 +125,16 @@ package body Ada_Quality.Workspaces is
          return False;
       end Seen_Before;
 
-      function Safe_Relative_Pin (Path : String) return Boolean is
-         Tail : constant String :=
-           (if Path'Length >= 3 and then Path (Path'First .. Path'First + 2) = "../"
-            then Path (Path'First + 3 .. Path'Last) else Path);
+      function Inside_Staging_Root (Candidate : String) return Boolean is
+         Root : constant String := Ada.Directories.Full_Name
+           (Ada_Quality.Temporary_Directories.Path (Item.Scratch));
+         Full : constant String := Ada.Directories.Full_Name (Candidate);
       begin
-         return Path'Length > 0 and then Path (Path'First) /= '/' and then
-           Tail'Length > 0 and then Ada.Strings.Fixed.Index (Tail, "../") = 0 and then
-           (Tail'Length < 2 or else Tail (Tail'Last - 1 .. Tail'Last) /= "..");
-      end Safe_Relative_Pin;
+         return Full = Root or else
+           (Full'Length > Root'Length and then
+            Full (Full'First .. Full'First + Root'Length - 1) = Root and then
+            Full (Full'First + Root'Length) = '/');
+      end Inside_Staging_Root;
 
       procedure Copy_Crate (From, Into : String; Pin_Depth : Positive);
 
@@ -152,14 +153,18 @@ package body Ada_Quality.Workspaces is
 
          procedure Copy_Pin (Relative : String) is
          begin
-            if not Safe_Relative_Pin (Relative) then
+            if Relative'Length = 0 or else Relative (Relative'First) = '/' then
                raise Workspace_Error with
                  "local pin path must remain inside the isolated staging container";
             end if;
             declare
-               Dependency : constant String := Ada.Directories.Full_Name (Canonical & "/" & Relative);
+               Dependency        : constant String := Ada.Directories.Full_Name (Canonical & "/" & Relative);
+               Staged_Dependency : constant String := Ada.Directories.Full_Name (Into & "/" & Relative);
             begin
-               if not Project_Tools.Files.Directory_Exists (Dependency) then
+               if not Inside_Staging_Root (Staged_Dependency) then
+                  raise Workspace_Error with
+                    "local pin path must remain inside the isolated staging container";
+               elsif not Project_Tools.Files.Directory_Exists (Dependency) then
                   raise Workspace_Error with "local pin target is not a directory: " & Dependency;
                elsif Project_Tools.Links.Is_Link (Dependency) then
                   raise Workspace_Error with "local pin target is a symbolic link: " & Dependency;
@@ -167,7 +172,7 @@ package body Ada_Quality.Workspaces is
                if Pin_Depth = Ada_Quality.Resource_Limits.Maximum_Tree_Depth then
                   raise Workspace_Error with "local pin graph exceeds maximum depth";
                end if;
-               Copy_Crate (Dependency, Into & "/" & Relative, Pin_Depth + 1);
+               Copy_Crate (Dependency, Staged_Dependency, Pin_Depth + 1);
             end;
          end Copy_Pin;
 

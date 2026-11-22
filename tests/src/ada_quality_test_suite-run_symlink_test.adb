@@ -5,6 +5,7 @@ begin
 declare
    Root       : constant String := Fixture_Root & "/symlink_test";
    Outside    : constant String := Fixture_Root & "/symlink_outside";
+   Shared     : constant String := Fixture_Root & "/nested_pin_shared";
    Before     : Ada.Strings.Unbounded.Unbounded_String;
    With_Links : Ada.Strings.Unbounded.Unbounded_String;
    State_Before : Ada.Strings.Unbounded.Unbounded_String;
@@ -85,9 +86,11 @@ begin
    end;
    Project_Tools.Files.Delete_Tree (Root);
    Project_Tools.Files.Delete_Tree (Outside);
+   Project_Tools.Files.Delete_Tree (Shared);
    Ada.Directories.Create_Path (Root & "/src");
    Ada.Directories.Create_Path (Root & "/alire");
-   Ada.Directories.Create_Path (Outside);
+   Ada.Directories.Create_Path (Outside & "/nested");
+   Ada.Directories.Create_Path (Shared & "/src");
    Project_Tools.Files.Write_Text_File
      (Root & "/src/local.adb", "procedure Local is begin null; end Local;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
@@ -104,11 +107,24 @@ begin
       "path = ""../../../unrelated-key-is-not-a-pin""" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
      (Outside & "/alire.toml", "name = ""dependency""" & ASCII.LF &
+      "version = ""0.1.0""" & ASCII.LF & "[[pins]]" & ASCII.LF &
+      "nested = { path = ""nested"" }" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Outside & "/nested/alire.toml", "name = ""nested""" & ASCII.LF &
+      "version = ""0.1.0""" & ASCII.LF & "[[pins]]" & ASCII.LF &
+      "shared = { path = ""../../nested_pin_shared"" }" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Shared & "/alire.toml", "name = ""shared""" & ASCII.LF &
       "version = ""0.1.0""" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Shared & "/src/shared.ads", "package Shared is end Shared;" & ASCII.LF);
    Ada_Quality.Workspaces.Prepare (Stage, Root, "toml-pin-test");
    Assert (Project_Tools.Files.File_Exists
      (Ada_Quality.Workspaces.Path (Stage) & "/../symlink_outside/outside.ads"),
      "staging accepts quoted path keys and Unicode escapes in TOML basic strings");
+   Assert (Project_Tools.Files.File_Exists
+     (Ada_Quality.Workspaces.Path (Stage) & "/../nested_pin_shared/src/shared.ads"),
+     "staging accepts nested parent paths that normalize inside the private container");
    Ada_Quality.Workspaces.Cleanup (Stage);
    declare
       Oversized : constant String := Outside & "/oversized.bin";
@@ -277,6 +293,7 @@ begin
    Assert (Raised, "staging rejects local pins that escape its isolated container");
    Project_Tools.Files.Delete_Tree (Root);
    Project_Tools.Files.Delete_Tree (Outside);
+   Project_Tools.Files.Delete_Tree (Shared);
    Project_Tools.Files.Delete_Tree (Deep_Root);
    for J in 1 .. 129 loop
       Append (Deep_Path, "/d" & Natural'Image (J));
