@@ -75,6 +75,7 @@ package body Ada_Quality.Storage.Transfer is
    procedure Import (Source, Destination : String) is
       DB : Database.Handle;
       Tx : Database.Transactions.Transaction;
+      Created : Boolean := False;
 
       procedure Remove_If_Present (Path : String) is
       begin
@@ -90,6 +91,7 @@ package body Ada_Quality.Storage.Transfer is
       elsif not Ada.Directories.Exists (Source) then
          raise Storage_Error with "logical export not found: " & Source;
       end if;
+      Created := True;
       Database.Create (DB, Encode (Destination));
       Require_OK
         (Database.Last_Result (DB), "create import destination");
@@ -108,9 +110,11 @@ package body Ada_Quality.Storage.Transfer is
          if Database.Is_Open (DB) then
             Database.Close (DB);
          end if;
-         Remove_If_Present (Destination);
-         Remove_If_Present (Destination & ".wal");
-         Remove_If_Present (Destination & ".lock");
+         if Created then
+            Remove_If_Present (Destination);
+            Remove_If_Present (Destination & ".wal");
+            Remove_If_Present (Destination & ".lock");
+         end if;
          raise;
    end Import;
 

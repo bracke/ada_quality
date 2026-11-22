@@ -47,6 +47,42 @@ begin
          not Project_Tools.Files.Exists (To_String (Paths (2))),
          "task-owned temporary directories are finalized independently");
    end;
+   declare
+      Directory : Ada_Quality.Temporary_Directories.Temporary_Directory;
+      Empty_Prefix_Path, Long_Prefix_Path : Ada.Strings.Unbounded.Unbounded_String;
+   begin
+      Ada_Quality.Temporary_Directories.Create (Directory, "");
+      Empty_Prefix_Path := To_Unbounded_String
+        (Ada_Quality.Temporary_Directories.Path (Directory));
+      Ada_Quality.Temporary_Directories.Create
+        (Directory, [1 .. 80 => 'x']);
+      Long_Prefix_Path := To_Unbounded_String
+        (Ada_Quality.Temporary_Directories.Path (Directory));
+      Assert
+        (Length (Empty_Prefix_Path) > 0 and then Length (Long_Prefix_Path) > 0,
+         "temporary directories normalize empty and overlong prefixes");
+      Assert
+        (Ada_Quality.Temporary_Directories.Child (Directory, "nested/file")'Length > 0,
+         "temporary child paths allow safe nested components");
+      for Unsafe of Ada_Quality.Command_Models.String_Vectors.Vector'
+        ([To_Unbounded_String ("safe/.."),
+          To_Unbounded_String ("safe/" & Character'Val (0) & "file")])
+      loop
+         Raised := False;
+         begin
+            declare
+               Ignored : constant String :=
+                 Ada_Quality.Temporary_Directories.Child (Directory, To_String (Unsafe));
+               pragma Unreferenced (Ignored);
+            begin
+               null;
+            end;
+         exception
+            when Ada_Quality.Temporary_Directories.Temporary_Directory_Error => Raised := True;
+         end;
+         Assert (Raised, "temporary child paths reject unsafe components");
+      end loop;
+   end;
    Project_Tools.Files.Delete_Tree (Root);
    Project_Tools.Files.Delete_Tree (Outside);
    Ada.Directories.Create_Path (Root & "/src");

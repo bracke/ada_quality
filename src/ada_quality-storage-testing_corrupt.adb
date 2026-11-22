@@ -124,6 +124,40 @@ procedure Testing_Corrupt (Item : in out Store; Run_Id : Positive; Kind : Testin
                      To_String (Value.Message)));
                Status := Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Table), Target);
             end;
+         when Legacy_Finding_Identity =>
+            declare
+               Cursor : Entity_Tables.Cursor;
+               Rows   : Entity_Vectors.Vector;
+            begin
+               Status := Entity_Tables.Scan
+                 (Tx, Item.DB, Item.Schemas (Table), Database.Predicates.True_Predicate, Cursor);
+               Require_OK (Status, "scan findings for legacy identity corruption");
+               while Entity_Tables.Has_Element (Cursor) loop
+                  Rows.Append (Entity_Tables.Element (Cursor));
+                  Status := Entity_Tables.Next
+                    (Tx, Item.DB, Item.Schemas (Table), Database.Predicates.True_Predicate, Cursor);
+                  Require_OK (Status, "advance findings for legacy identity corruption");
+               end loop;
+               for Row of Rows loop
+                  declare
+                     Candidate : Entity := Row;
+                     Value     : Finding;
+                  begin
+                     if Candidate.Parent_Id = Run_Id then
+                        if not Decode_Finding_Payload (S (Candidate.Payload), Value) then
+                           raise Storage_Error with
+                             "cannot decode finding selected for legacy identity corruption";
+                        end if;
+                        Candidate.Kind := WW
+                          (Image (Value.Indicator) & ":" & To_String (Value.Rule) & ":"
+                           & To_String (Value.Relative_Path) & ":" & To_String (Value.Message));
+                        Require_OK
+                          (Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Table), Candidate),
+                           "corrupt legacy finding identity");
+                     end if;
+                  end;
+               end loop;
+            end;
          when Malformed_Execution =>
             Target.Payload := WW ("not execution evidence");
             Status := Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Table), Target);

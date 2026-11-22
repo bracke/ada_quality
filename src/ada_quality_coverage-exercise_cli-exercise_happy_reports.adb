@@ -36,6 +36,12 @@ begin
           Project_Tools.Processes.Argument (DB_Path)]),
       Expected_Text => """kind"": ""findings""");
    Run_CLI
+     ("findings text",
+      Project_Tools.Processes.Arguments
+        ([Project_Tools.Processes.Argument ("findings"),
+          Project_Tools.Processes.Argument ("--database"), Project_Tools.Processes.Argument (DB_Path),
+          Project_Tools.Processes.Argument ("--no-color")]));
+   Run_CLI
      ("findings file output",
       Project_Tools.Processes.Arguments
         ([Project_Tools.Processes.Argument ("findings"), Project_Tools.Processes.Argument ("--format"),
@@ -54,6 +60,13 @@ begin
         ([Project_Tools.Processes.Argument ("status"), Project_Tools.Processes.Argument ("--json"),
           Project_Tools.Processes.Argument ("--database"), Project_Tools.Processes.Argument (DB_Path)]),
       Expected_Text => """kind"": ""portfolio-status""");
+   Run_CLI
+     ("portfolio status text",
+      Project_Tools.Processes.Arguments
+        ([Project_Tools.Processes.Argument ("status"),
+          Project_Tools.Processes.Argument ("--database"), Project_Tools.Processes.Argument (DB_Path),
+          Project_Tools.Processes.Argument ("--no-color")]),
+      Expected_Text => "project 1");
    Run_CLI
      ("portfolio status snapshot cursor",
       Project_Tools.Processes.Arguments

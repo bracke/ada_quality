@@ -56,7 +56,7 @@ begin
          Value.Results.Append (Result);
       end;
    end loop;
-   Text := To_Unbounded_String (Ada_Quality.JSON_Assessments.Render (Value));
+   Text := To_Unbounded_String (Ada_Quality.JSON.Render (Value));
    Assert
      (Ada_Quality.JSON.Render (Value) = To_String (Text),
       "legacy JSON facade delegates without changing the domain contract");
@@ -105,7 +105,7 @@ begin
             Status => Ada_Quality.Command_Models.Batch_Completed,
             Diagnostic => Null_Unbounded_String, Value => Value));
       Batch := To_Unbounded_String
-        (Ada_Quality.JSON_Assessments.Render_Batch (Outcomes));
+        (Ada_Quality.JSON.Render_Batch (Outcomes));
       Jsonlib.Parsers.Parse (To_String (Batch), Doc, Error);
       Assert (not Jsonlib.Errors.Failed (Error),
         "a multi-project assessment is one strict JSON document");
@@ -119,7 +119,7 @@ begin
          "batch JSON retains completed, reused, and interrupted project outcomes");
       declare
          Reuse : constant String :=
-           Ada_Quality.JSON_Assessments.Render_Reuse (3, 3);
+           Ada_Quality.JSON.Render_Reuse (3, 3);
       begin
          Jsonlib.Parsers.Parse (Reuse, Doc, Error);
          Assert_JSON_Contract
@@ -141,7 +141,7 @@ begin
                Toolchain_Fingerprint => To_Unbounded_String ("toolchain"),
                Reusable_Assessment => 3, Will_Reuse => True));
          declare Text : constant String :=
-           Ada_Quality.JSON_Assessments.Render_Check_Plan (Plan); begin
+           Ada_Quality.JSON.Render_Check_Plan (Plan); begin
             Jsonlib.Parsers.Parse (Text, Doc, Error);
             Assert_JSON_Contract
               (Text, "check-plan.schema.json",
@@ -156,7 +156,7 @@ begin
    declare
       SARIF : constant String := Ada_Quality.CI_Formats.Render_SARIF (Value);
       JUnit : constant String := Ada_Quality.CI_Formats.Render_JUnit (Value);
-      Catalog : constant String := Ada_Quality.JSON_Reports.Render_Indicators;
+      Catalog : constant String := Ada_Quality.JSON.Render_Indicators;
       Points : Ada_Quality.History.Trend_Vectors.Vector;
       Trend  : Ada.Strings.Unbounded.Unbounded_String;
    begin
@@ -179,11 +179,11 @@ begin
          Metrics.Findings.Append
            (Value.Results.First_Element.Findings.First_Element);
          Scan_JSON := To_Unbounded_String
-           (Ada_Quality.JSON_Reports.Render_Scan (1, Metrics));
+           (Ada_Quality.JSON.Render_Scan (1, Metrics));
          Scan_SARIF := To_Unbounded_String
            (Ada_Quality.CI_Formats.Render_SARIF (Metrics.Findings));
          Findings_JSON := To_Unbounded_String
-           (Ada_Quality.JSON_Reports.Render_Findings (Metrics.Findings));
+           (Ada_Quality.JSON.Render_Findings (Metrics.Findings));
          Jsonlib.Parsers.Parse (To_String (Scan_JSON), Doc, Error);
          Assert
            (not Jsonlib.Errors.Failed (Error) and then
@@ -228,7 +228,7 @@ begin
       Points.Append (Ada_Quality.History.Trend_Point'(Run_Id => 7, Value => 9_000));
       Points.Append (Ada_Quality.History.Trend_Point'(Run_Id => 9, Value => 9_250));
       Trend := To_Unbounded_String
-        (Ada_Quality.JSON_Reports.Render_Trend
+        (Ada_Quality.JSON.Render_Trend
            (1, TST_03, "basis_points", Points));
       Jsonlib.Parsers.Parse (To_String (Trend), Doc, Error);
       Assert_JSON_Contract
@@ -257,7 +257,7 @@ begin
            (Ada_Quality.Command_Models.Metric_Series'
               (Indicator => SRC_03, Unit_Name => To_Unbounded_String ("decision_points"), Points => <>));
          Multi := To_Unbounded_String
-           (Ada_Quality.JSON_Reports.Render_Trends (1, Series));
+           (Ada_Quality.JSON.Render_Trends (1, Series));
          Jsonlib.Parsers.Parse (To_String (Multi), Doc, Error);
          Assert_JSON_Contract
            (To_String (Multi), "metric-trends.schema.json",
@@ -276,7 +276,7 @@ begin
                Started_At => (Present => False), Finished_At => (Present => False),
                Format => Ada_Quality.Reporting.Lossless_Evidence));
          History_JSON := To_Unbounded_String
-           (Ada_Quality.JSON_Reports.Render_History
+           (Ada_Quality.JSON.Render_History
               (Runs,
                (Present => True, Total => 2, Offset => 0, Limit => 1,
                 Next_Cursor => To_Unbounded_String ("v1:1"), Snapshot => 0)));
@@ -296,7 +296,7 @@ begin
               (Indicator => TST_03, Kind => Ada_Quality.History.Worsened_Metric,
                Before => To_Unbounded_String ("9250"), After => To_Unbounded_String ("9000")));
          Comparison_JSON := To_Unbounded_String
-           (Ada_Quality.JSON_Assessments.Render_Comparison (Comparison));
+           (Ada_Quality.JSON.Render_Comparison (Comparison));
          Jsonlib.Parsers.Parse (To_String (Comparison_JSON), Doc, Error);
          Assert
            (not Jsonlib.Errors.Failed (Error) and then
@@ -330,18 +330,18 @@ begin
         (Ada_Quality.Reporting.Assessment_Alias'
            (Name => To_Unbounded_String ("release"), Run_Id => 1, Event_Id => 1));
       Assert_JSON_Contract
-        (Ada_Quality.JSON_Reports.Render_Projects (Projects), "project-list.schema.json",
+        (Ada_Quality.JSON.Render_Projects (Projects), "project-list.schema.json",
          "project list conforms to its schema");
       Assert_JSON_Contract
-        (Ada_Quality.JSON_Reports.Render_Discovery
+        (Ada_Quality.JSON.Render_Discovery
            (Discoveries), "project-discovery.schema.json",
          "project discovery conforms to its schema");
       Assert_JSON_Contract
-        (Ada_Quality.JSON_Assessments.Render_Aliases
+        (Ada_Quality.JSON.Render_Aliases
            (Aliases), "assessment-aliases.schema.json",
          "assessment aliases conform to their schema");
       Assert_JSON_Contract
-        (Ada_Quality.JSON_Reports.Render_Statistics
+        (Ada_Quality.JSON.Render_Statistics
            (Stats, "01234567-89ab-4def-8123-456789abcdef", "fnv1a64:0123456789abcdef"),
          "database-statistics.schema.json",
          "database statistics conform to their schema");
@@ -354,11 +354,11 @@ begin
       Ada_Quality.Storage.Close (Store);
       Ada_Quality.Reporting.Open (Session, DB_Path);
       Assert_JSON_Contract
-        (Ada_Quality.JSON_Reports.Render_Status
-           (Session), "portfolio-status.schema.json",
+        (Ada_Quality.JSON.Render_Status
+           (Session, Projects), "portfolio-status.schema.json",
          "portfolio status conforms to its schema");
       Assert_JSON_Contract
-        (Ada_Quality.JSON_Reports.Render_Archive (Session), "archive.schema.json",
+        (Ada_Quality.JSON.Render_Archive (Session), "archive.schema.json",
          "archive conforms to its schema");
    end;
 end;

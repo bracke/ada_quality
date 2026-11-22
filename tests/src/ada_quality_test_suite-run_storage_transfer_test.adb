@@ -61,11 +61,19 @@ begin
    end loop;
 
    Ada_Quality.Storage.Transfer.Backup (Store, Backup_Path);
+   Raised := False;
+   begin
+      Ada_Quality.Storage.Transfer.Backup (Store, Backup_Path);
+   exception
+      when Ada_Quality.Storage.Storage_Error => Raised := True;
+   end;
+   Assert (Raised, "physical backups are never overwritten implicitly");
    Ada_Quality.Storage.Transfer.Export (Store, Export_Path);
    Assert
      (Ada.Directories.Exists (Backup_Path & "/manifest.dbbackup") and then
       Ada.Directories.Exists (Export_Path),
       "physical backup and logical export artifacts are created");
+   Raised := False;
    begin
       Ada_Quality.Storage.Transfer.Export (Store, Export_Path);
    exception
@@ -83,7 +91,34 @@ begin
    Ada_Quality.Storage.Close (Store);
 
    Ada_Quality.Storage.Transfer.Import (Export_Path, Imported_Path);
+   Raised := False;
+   begin
+      Ada_Quality.Storage.Transfer.Import (Export_Path, Imported_Path);
+   exception
+      when Ada_Quality.Storage.Storage_Error => Raised := True;
+   end;
+   Assert (Raised, "logical imports are never written over an existing database");
+   Raised := False;
+   begin
+      Ada_Quality.Storage.Transfer.Import
+        (Fixture_Root & "/missing-transfer.export", Fixture_Root & "/missing-transfer.db");
+   exception
+      when Ada_Quality.Storage.Storage_Error => Raised := True;
+   end;
+   Assert (Raised, "logical imports reject a missing export before creating a database");
    Ada_Quality.Storage.Open (Store, Imported_Path, Create_If_Missing => False);
+   declare
+      Sources : Ada_Quality.Storage.Source_Vectors.Vector;
+      Report  : Ada_Quality.Storage.Merge_Report;
+   begin
+      Raised := False;
+      begin
+         Ada_Quality.Storage.Transfer.Merge (Store, Sources, Dry_Run => True, Report => Report);
+      exception
+         when Ada_Quality.Storage.Storage_Error => Raised := True;
+      end;
+      Assert (Raised, "database merge requires at least one explicit source");
+   end;
    Ada_Quality.Storage.Integrity.Check (Store);
    declare
       Removed : Natural;
@@ -108,6 +143,13 @@ begin
          "retention archives before pruning to the requested history size");
    end;
    Ada_Quality.Storage.Close (Store);
+   Raised := False;
+   begin
+      Ada_Quality.Storage.Transfer.Compact (Store);
+   exception
+      when Ada_Quality.Storage.Storage_Error => Raised := True;
+   end;
+   Assert (Raised, "database compaction requires an open store");
 
    Ada_Quality.Storage.Transfer.Import
      (Retention_Path, Retention_Restore_Path);

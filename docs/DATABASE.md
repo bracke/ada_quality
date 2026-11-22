@@ -37,8 +37,9 @@ created at the same path. `Ada_Quality.Reporting.Database_Identity` exposes it i
 digest; `database stats --format json` emits both identities in its version-2 document.
 
 Measurement state records include the value kind, indicator-contract version, and measurement-method version. This
-is an evidence-format extension within schema 3 rather than a table-layout change; existing rows retain explicit
-legacy v1/v1 interpretation for trend compatibility.
+is an evidence-format extension within schema 3 rather than a table-layout change. Migration normalizes bare states
+from early schema-3 databases to an explicit legacy v1/v1 interpretation for trend compatibility without changing
+their measurement values.
 
 Opening a persistent database acquires the storage engine's process lock. `database check` verifies the open handle,
 the eight-table catalog, and schema metadata version.

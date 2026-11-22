@@ -14,7 +14,7 @@ begin
            (Name => To_Unbounded_String ("fixture"), Passed => False,
             Detail => To_Unbounded_String ("conflict")));
       Administrative := To_Unbounded_String
-        (Ada_Quality.JSON_Administration.Render_Doctor (Diagnostics));
+        (Ada_Quality.JSON.Render_Doctor (Diagnostics));
       Assert (Ada.Strings.Fixed.Index (To_String (Administrative), "doctor-report") > 0,
         "doctor diagnostics have versioned JSON");
       Assert
@@ -34,7 +34,7 @@ begin
                Status => Status, Expiring => Status = Ada_Quality.Checks.Waiver_Active));
       end loop;
       Administrative := To_Unbounded_String
-        (Ada_Quality.JSON_Administration.Render_Waivers (Waivers));
+        (Ada_Quality.JSON.Render_Waivers (Waivers));
       Assert (Ada.Strings.Fixed.Index (To_String (Administrative), "waiver-audit") > 0,
         "complete waiver inventory has versioned JSON");
       Assert
@@ -50,7 +50,7 @@ begin
             Summary => Null_Unbounded_String, Source_Fingerprint => Null_Unbounded_String,
             Policy_Fingerprint => Null_Unbounded_String, Toolchain_Fingerprint => Null_Unbounded_String));
       Administrative := To_Unbounded_String
-        (Ada_Quality.JSON_Administration.Render_Retention
+        (Ada_Quality.JSON.Render_Retention
            (Retention, "2026-01-01T00:00:00Z", 3));
       Assert (Ada.Strings.Fixed.Index (To_String (Administrative), "retention-preview") > 0,
         "retention previews have versioned JSON");
@@ -58,7 +58,7 @@ begin
         (To_String (Administrative), "retention-preview.schema.json",
          "retention preview conforms to its schema");
       Administrative := To_Unbounded_String
-        (Ada_Quality.JSON_Administration.Render_Merge
+        (Ada_Quality.JSON.Render_Merge
            ("source.db", True, 1, 2, 3, 4, Diagnostics));
       Assert
         (Ada.Strings.Fixed.Index (To_String (Administrative), "database-merge") > 0 and then
@@ -67,6 +67,16 @@ begin
       Assert_JSON_Contract
         (To_String (Administrative), "database-merge.schema.json",
          "merge plan conforms to its schema");
+      declare
+         Sources : Ada_Quality.Storage.Source_Vectors.Vector;
+      begin
+         Sources.Append (To_Unbounded_String ("source.db"));
+         Administrative := To_Unbounded_String
+           (Ada_Quality.JSON.Render_Merge (Sources, True, 1, 2, 3, 4, Diagnostics));
+         Assert
+           (Ada.Strings.Fixed.Index (To_String (Administrative), "database-merge") > 0,
+            "multi-source merge plans use the public JSON facade");
+      end;
       declare
          Doctor_Reports : Ada_Quality.Command_Models.Diagnostic_Report_Vectors.Vector;
          Passing_Diagnostics : Ada_Quality.Command_Models.Diagnostic_Vectors.Vector;
@@ -127,36 +137,36 @@ begin
          for Rendered of
            Ada_Quality.Command_Models.String_Vectors.Vector'
              [To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Doctor_Batch
+                (Ada_Quality.JSON.Render_Doctor_Batch
                    (Doctor_Reports)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Waiver_Batch
+                (Ada_Quality.JSON.Render_Waiver_Batch
                    (Waiver_Reports)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Error
+                (Ada_Quality.JSON.Render_Error
                    ("usage_error", "bad", "fixture", 2)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Command_Result
+                (Ada_Quality.JSON.Render_Command_Result
                    ("fixture", "done", True)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_String_List
+                (Ada_Quality.JSON.Render_String_List
                    ("fixture-list", "values", Strings)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Policy
+                (Ada_Quality.JSON.Render_Policy
                    (Before, "fixture")),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Policy_Diff
+                (Ada_Quality.JSON.Render_Policy_Diff
                    ("before", "after", Before, After)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Policy_Impact
+                (Ada_Quality.JSON.Render_Policy_Impact
                    ("before", "after", Impacts)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Reports.Render_Comparisons (Comparisons)),
+                (Ada_Quality.JSON.Render_Comparisons (Comparisons)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Signature
+                (Ada_Quality.JSON.Render_Signature
                    (Signature, False)),
               To_Unbounded_String
-                (Ada_Quality.JSON_Administration.Render_Trusted_Keys (Trusted))]
+                (Ada_Quality.JSON.Render_Trusted_Keys (Trusted))]
          loop
             Jsonlib.Parsers.Parse (To_String (Rendered), Doc, Error);
             Assert (not Jsonlib.Errors.Failed (Error),

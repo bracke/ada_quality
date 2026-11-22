@@ -270,7 +270,7 @@ begin
          Stats : constant Ada_Quality.Reporting.Snapshot_Statistics :=
            Ada_Quality.Reporting.Statistics (Session);
          Status_JSON : constant String :=
-           Ada_Quality.JSON_Reports.Render_Status (Session);
+           Ada_Quality.JSON.Render_Status (Session);
       begin
          Assert
            (Stats.Projects = 1 and then Stats.Assessments = 3 and then

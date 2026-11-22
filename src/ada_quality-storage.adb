@@ -149,6 +149,143 @@ package body Ada_Quality.Storage is
       end loop;
    end Migrate_Project_Tags;
 
+   procedure Migrate_Measurement_Semantics
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction) is
+      Cursor       : Entity_Tables.Cursor;
+      Measurements : Entity_Vectors.Vector;
+      Status       : Database.Status.Result;
+   begin
+      Status := Entity_Tables.Scan
+        (Tx, Item.DB, Item.Schemas (Measurements_Table), Database.Predicates.True_Predicate, Cursor);
+      Require_OK (Status, "scan legacy measurement semantics");
+      while Entity_Tables.Has_Element (Cursor) loop
+         Measurements.Append (Entity_Tables.Element (Cursor));
+         Status := Entity_Tables.Next
+           (Tx, Item.DB, Item.Schemas (Measurements_Table), Database.Predicates.True_Predicate, Cursor);
+         Require_OK (Status, "advance legacy measurement semantics scan");
+      end loop;
+      for Measurement_Row of Measurements loop
+         declare
+            Existing  : constant String := S (Measurement_Row.State);
+            Canonical : constant String := Measurement_Semantic_Identity (Existing);
+            Updated   : Entity := Measurement_Row;
+         begin
+            if Ada.Strings.Fixed.Index (Existing, ";") = 0 then
+               if Canonical = "" then
+                  raise Storage_Error with
+                    "legacy measurement has invalid semantics" & Positive'Image (Measurement_Row.Id);
+               end if;
+               Updated.State := WW (Canonical);
+               Require_OK
+                 (Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Measurements_Table), Updated),
+                  "migrate legacy measurement semantics");
+            end if;
+         end;
+      end loop;
+   end Migrate_Measurement_Semantics;
+
+   procedure Migrate_Finding_Identities
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction) is
+      Cursor   : Entity_Tables.Cursor;
+      Findings : Entity_Vectors.Vector;
+      Status   : Database.Status.Result;
+
+      function Canonical_Suffix (Existing, Legacy_Base : String) return String is
+         First : constant Natural := Legacy_Base'Length + Existing'First;
+      begin
+         if Existing = Legacy_Base then
+            return "";
+         elsif Existing'Length <= Legacy_Base'Length + 1
+           or else Existing (Existing'First .. First - 1) /= Legacy_Base
+           or else Existing (First) /= '#'
+         then
+            raise Storage_Error with "unsupported legacy finding identity";
+         end if;
+         declare
+            Text  : constant String := Existing (First + 1 .. Existing'Last);
+            Value : constant Positive := Positive'Value (Text);
+            Image : constant String := Ada.Strings.Fixed.Trim (Positive'Image (Value), Ada.Strings.Both);
+         begin
+            if Value < 2 or else Image /= Text then
+               raise Storage_Error with "invalid legacy finding identity suffix";
+            end if;
+            return "#" & Text;
+         end;
+      exception
+         when Constraint_Error =>
+            raise Storage_Error with "invalid legacy finding identity suffix";
+      end Canonical_Suffix;
+   begin
+      Status := Entity_Tables.Scan
+        (Tx, Item.DB, Item.Schemas (Findings_Table), Database.Predicates.True_Predicate, Cursor);
+      Require_OK (Status, "scan legacy finding identities");
+      while Entity_Tables.Has_Element (Cursor) loop
+         Findings.Append (Entity_Tables.Element (Cursor));
+         Status := Entity_Tables.Next
+           (Tx, Item.DB, Item.Schemas (Findings_Table), Database.Predicates.True_Predicate, Cursor);
+         Require_OK (Status, "advance legacy finding identity scan");
+      end loop;
+      for Finding_Row of Findings loop
+         declare
+            Value : Finding;
+         begin
+            if Decode_Finding_Payload (S (Finding_Row.Payload), Value)
+              and then not Ada_Quality.Finding_Identity.Matches
+                (S (Finding_Row.Kind), Value.Indicator, To_String (Value.Rule),
+                 To_String (Value.Relative_Path), To_String (Value.Message))
+            then
+               declare
+                  Existing : constant String := S (Finding_Row.Kind);
+                  Legacy   : constant String :=
+                    Image (Value.Indicator) & ":" & To_String (Value.Rule) & ":"
+                    & To_String (Value.Relative_Path) & ":" & To_String (Value.Message);
+                  Updated  : Entity := Finding_Row;
+                  Occurrence : Positive := 1;
+               begin
+                  for Other_Row of Findings loop
+                     if Other_Row.Parent_Id = Finding_Row.Parent_Id
+                       and then Other_Row.Id < Finding_Row.Id
+                     then
+                        declare
+                           Other : Finding;
+                        begin
+                           if Decode_Finding_Payload (S (Other_Row.Payload), Other)
+                             and then Other.Indicator = Value.Indicator
+                             and then Other.Rule = Value.Rule
+                             and then Other.Relative_Path = Value.Relative_Path
+                             and then Other.Message = Value.Message
+                           then
+                              Occurrence := Occurrence + 1;
+                           end if;
+                        end;
+                     end if;
+                  end loop;
+                  declare
+                     Validated_Legacy_Suffix : constant String := Canonical_Suffix (Existing, Legacy);
+                     pragma Unreferenced (Validated_Legacy_Suffix);
+                     Suffix : constant String :=
+                       (if Occurrence = 1 then "" else "#" & Ada.Strings.Fixed.Trim
+                          (Positive'Image (Occurrence), Ada.Strings.Both));
+                  begin
+                     Updated.Kind := WW
+                       (Ada_Quality.Finding_Identity.Create
+                          (Value.Indicator, To_String (Value.Rule), To_String (Value.Relative_Path),
+                           To_String (Value.Message))
+                        & Suffix);
+                     Require_OK
+                       (Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Findings_Table), Updated),
+                        "migrate legacy finding identity");
+                  end;
+               exception
+                  when Storage_Error =>
+                     raise Storage_Error with
+                       "legacy finding identity cannot be migrated" & Positive'Image (Finding_Row.Id);
+               end;
+            end if;
+         end;
+      end loop;
+   end Migrate_Finding_Identities;
+
    procedure Migrate (Item : in out Store) is
       Tx     : Database.Transactions.Transaction;
       Row    : Entity;
@@ -171,6 +308,12 @@ package body Ada_Quality.Storage is
          if S (Row.Payload) = "1" then
             Migrate_Legacy_Assessments (Item, Tx);
          end if;
+         --  Early schema-3 databases predate explicit measurement semantic versions. Bare canonical value kinds
+         --  denote the original indicator and method contracts (v1/v1) and are normalized atomically here.
+         Migrate_Measurement_Semantics (Item, Tx);
+         --  Early lossless findings used delimiter-based identities. Their structured payload is authoritative and
+         --  allows an unambiguous conversion to the length-framed version-2 identity.
+         Migrate_Finding_Identities (Item, Tx);
          --  Version 5 changes only the project payload, preserving the canonical path and adding an empty tag set.
          Migrate_Project_Tags (Item, Tx);
          Row.State := WW ("database_id=" & New_Database_Identity);
@@ -359,7 +502,7 @@ package body Ada_Quality.Storage is
          when Invalid_Measurement | Contradictory_Measurement_Active | Noncanonical_Measurement |
            Missing_Measurement_Semantics | Noncanonical_Measurement_Semantics => Measurements_Table,
          when Duplicate_Finding | Malformed_Finding | Noncanonical_Finding | Inactive_Finding |
-           Mismatched_Finding => Findings_Table,
+           Mismatched_Finding | Legacy_Finding_Identity => Findings_Table,
          when Malformed_Execution | Noncanonical_Execution => Executions_Table,
          when Invalid_Run_State | Unsupported_Evidence_Format | Malformed_Run_Timestamp |
            Incomplete_Run_Timestamps | Orphaned_Run_Finish | Inverted_Run_Timestamps =>

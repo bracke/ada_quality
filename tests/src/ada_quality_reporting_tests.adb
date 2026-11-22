@@ -2,12 +2,15 @@ with Ada.Calendar;
 with Ada.Containers;
 with Ada.Directories;
 with Ada.Strings.Unbounded;
+with Ada.Strings.Fixed;
 with AUnit;
 with AUnit.Assertions;
 with AUnit.Simple_Test_Cases;
 with Ada_Quality.History;
+with Ada_Quality.History_Data;
 with Ada_Quality.Finding_Identity;
 with Ada_Quality.Indicators;
+with Ada_Quality.JSON;
 with Ada_Quality.Reporting;
 with Ada_Quality.Storage;
 with Ada_Quality.Storage.Assessments;
@@ -26,6 +29,7 @@ package body Ada_Quality_Reporting_Tests is
    use type Ada.Containers.Count_Type;
    use type Ada_Quality.Reporting.Evidence_Format;
    use type Ada_Quality.History.Comparison_Selection;
+   use type Ada_Quality.History.Comparison_Status;
 
    package Reporting renames Ada_Quality.Reporting;
    package Storage renames Ada_Quality.Storage;
@@ -340,6 +344,28 @@ package body Ada_Quality_Reporting_Tests is
       end;
    end Missing_Database;
 
+   procedure Assert_Per_Run_Collections
+     (Session : Reporting.Session; Run_Id : Positive)
+   is
+      Evidence : constant Reporting.History_Evidence :=
+        Reporting.Read_History_Evidence (Session, Run_Id);
+      Result_Rows : constant Ada_Quality.History_Data.Detail_Vectors.Vector :=
+        Reporting.Results (Session, Run_Id);
+      Measurement_Rows : constant Ada_Quality.History_Data.Detail_Vectors.Vector :=
+        Reporting.Measurements (Session, Run_Id);
+      Finding_Rows : constant Ada_Quality.History_Data.Detail_Vectors.Vector :=
+        Reporting.Findings (Session, Run_Id);
+      Event_Rows : constant Ada_Quality.History_Data.Detail_Vectors.Vector :=
+        Reporting.Events (Session, Run_Id);
+   begin
+      Assert (Evidence.Results.Length = 33, "history evidence includes all results");
+      Assert (Evidence.Measurements.Length = 33, "history evidence includes all measurements");
+      Assert (Evidence.Findings.Length = Finding_Rows.Length, "history evidence includes all findings");
+      Assert (Result_Rows.Length = 33, "per-run result access returns all results");
+      Assert (Measurement_Rows.Length = 33, "per-run measurement access returns all measurements");
+      Assert (Event_Rows.Length >= 1, "per-run event access returns lifecycle events");
+   end Assert_Per_Run_Collections;
+
    procedure Round_Trip is
       Directory : constant String := Fixture ("round-trip");
       Path      : constant String := Directory & "/db/quality.db";
@@ -422,6 +448,7 @@ package body Ada_Quality_Reporting_Tests is
             Assert (To_String (Run.Policy_Id) = "policy-a" and then To_String (Run.Source_Id) = "source-1" and then
               To_String (Run.Toolchain_Id) = "toolchain-1", "fingerprints are preserved");
             Assert (Value.Results.Length = 33, "a completed assessment decodes all 33 results");
+            Assert_Per_Run_Collections (Session, Run_Id);
             Assert
               (Reporting.Executions (Session, Run_Id).Length = 2 and then
                Reporting.Executions (Session, Run_Id) (1).Status = Tool_Timed_Out and then
@@ -530,6 +557,27 @@ package body Ada_Quality_Reporting_Tests is
          Assert (Reporting.Image (Runs (3).Finished_At) = "", "absent timestamps render as empty text");
          Assert (Runs (3).Started_At.Present, "start timestamps are recorded");
          Assert (Reporting.Runs (Session, Project + 1).Is_Empty, "project filters exclude other projects");
+         Assert
+           (Ada.Strings.Fixed.Index
+              (Ada_Quality.JSON.Render_Status (Session), """latest_status"":""running""") > 0,
+            "portfolio status reports a latest running assessment");
+         Assert
+           (Ada.Strings.Fixed.Index
+              (Ada_Quality.JSON.Render_Status
+                 (Session,
+                  Page =>
+                    (Present => True, Total => 3, Offset => 0, Limit => 1,
+                     Next_Cursor => Null_Unbounded_String, Snapshot => Interrupted)),
+               """latest_status"":""interrupted""") > 0,
+            "portfolio snapshots exclude newer runs and report interrupted state");
+         Assert
+           (Reporting.Compare_Project (Session, Project, Running).Selection.Status =
+              Ada_Quality.History.Current_Incomplete,
+            "running current evidence is not comparable");
+         Assert
+           (Reporting.Compare_Project (Session, Project, Completed).Selection.Status =
+              Ada_Quality.History.No_Baseline,
+            "a first completed assessment has no baseline");
       end;
       Reporting.Close (Session);
       Expect_Read_Error (Path, Running, "reporting", "a running assessment cannot be read as evidence");
@@ -589,6 +637,41 @@ package body Ada_Quality_Reporting_Tests is
       begin
          Expect_Error (Path, "schema", "a future schema is rejected");
          Assert (Same (Before, Capture (Directory)), "a future schema database is unchanged");
+      end;
+
+      declare
+         Legacy_Directory : constant String := Fixture ("schema-3-measurements");
+         Legacy_Path      : constant String := Legacy_Directory & "/quality.db";
+         Legacy_Store     : Storage.Store;
+         Legacy_Session   : Reporting.Session;
+         Legacy_Project   : Positive;
+         Legacy_Run       : Positive;
+      begin
+         Fresh (Legacy_Directory);
+         Legacy_Project := Seed (Legacy_Directory, Legacy_Path, "legacy_measurements");
+         Legacy_Run := Publish (Legacy_Path, Sample (Legacy_Project));
+         Storage.Open (Legacy_Store, Legacy_Path, Create_If_Missing => False);
+         Storage_Testing.Corrupt
+           (Legacy_Store, Legacy_Run, Storage_Testing.Missing_Measurement_Semantics);
+         Storage_Testing.Corrupt
+           (Legacy_Store, Legacy_Run, Storage_Testing.Legacy_Finding_Identity);
+         Storage_Testing.Set_Schema_Version (Legacy_Store, 3);
+         Storage.Close (Legacy_Store);
+
+         Storage.Open (Legacy_Store, Legacy_Path, Create_If_Missing => False);
+         Integrity.Check (Legacy_Store);
+         Assert (Integrity.Schema_Version (Legacy_Store) = 6,
+                 "schema-3 bare measurement semantics migrate atomically to version 6");
+         Storage.Close (Legacy_Store);
+         Reporting.Open (Legacy_Session, Legacy_Path);
+         declare
+            Migrated : constant Reporting.Assessment_Record :=
+              Reporting.Read_Assessment (Legacy_Session, Legacy_Run);
+         begin
+            Assert (Migrated.Results.Length = Ada.Containers.Count_Type (Indicator_Count'Last),
+                    "migrated schema-3 measurement evidence remains readable");
+         end;
+         Reporting.Close (Legacy_Session);
       end;
    end Schema;
 
@@ -770,7 +853,6 @@ package body Ada_Quality_Reporting_Tests is
    procedure Chosen_Current
      (Session : Reporting.Session; Project, First, Second : Positive; Latest : Reporting.Project_Comparison)
    is
-      use type Ada_Quality.History.Comparison_Status;
       Earlier : constant Reporting.Project_Comparison := Reporting.Compare_Project (Session, Project, First);
       Chosen  : constant Reporting.Project_Comparison := Reporting.Compare_Project (Session, Project, Second);
       Exact   : constant Reporting.Project_Comparison := Reporting.Compare_Assessments (Session, First, Second);

@@ -36,6 +36,10 @@ begin
    Ada_Quality.Artifact_Signing.Generate_Keypair (Other_Priv, Other_Pub);
    Ada_Quality.Artifact_Signing.Sign (Export, Private_Path);
    Ada_Quality.Artifact_Signing.Sign (Backup, Private_Path);
+   Assert
+     (Ada_Quality.Artifact_Signing.Signature_Path (Export) = Export & ".sig" and then
+      Ada_Quality.Artifact_Signing.Signature_Path (Backup) = Backup & "/ada-quality.signature",
+      "file and directory artifacts use deterministic signature sidecar paths");
    Ada_Quality.Artifact_Signing.Verify (Export, Public);
    Ada_Quality.Artifact_Signing.Verify (Backup, Public);
    declare
@@ -125,10 +129,27 @@ begin
         (Project_Tools.Files.Read_Raw_File (Outside_Key) = To_String (Outside_Before),
          "rejected trust insertion does not overwrite a symlink target");
       Ada.Directories.Delete_File (Trust_Store & "/" & Id & ".pub");
-      declare Ignored : constant String :=
-        Ada_Quality.Artifact_Signing.Add_Trusted_Key (Real_Trust_Store, Public);
-        pragma Unreferenced (Ignored);
-      begin null; end;
+      declare
+         First_Id : constant String :=
+           Ada_Quality.Artifact_Signing.Add_Trusted_Key (Real_Trust_Store, Public);
+         Second_Id : constant String :=
+           Ada_Quality.Artifact_Signing.Add_Trusted_Key (Real_Trust_Store, Other_Pub);
+         Keys : constant Ada_Quality.Artifact_Signing.Trusted_Key_Vectors.Vector :=
+           Ada_Quality.Artifact_Signing.Trusted_Keys (Real_Trust_Store);
+      begin
+         Assert
+           (Keys.Length = 2 and then To_String (Keys.First_Element.Id) < To_String (Keys.Last_Element.Id) and then
+            First_Id /= Second_Id,
+            "trusted key inventories are sorted by stable identity");
+         Raised := False;
+         begin
+            Ada_Quality.Artifact_Signing.Remove_Trusted_Key
+              (Real_Trust_Store, "ed25519-0000000000000000");
+         exception
+            when Ada_Quality.Artifact_Signing.Signing_Error => Raised := True;
+         end;
+         Assert (Raised, "removing an unknown trusted key fails closed");
+      end;
       Project_Tools.Files.Delete_Tree (Trust_Store);
       declare
          Link_Run : constant Ada_Quality.Execution.Run_Result := Ada_Quality.Execution.Run

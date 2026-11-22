@@ -18,6 +18,7 @@ package body Ada_Quality.Storage.Testing is
       Noncanonical_Finding => Noncanonical_Finding,
       Inactive_Finding => Inactive_Finding,
       Mismatched_Finding => Mismatched_Finding,
+      Legacy_Finding_Identity => Legacy_Finding_Identity,
       Malformed_Execution => Malformed_Execution,
       Noncanonical_Execution => Noncanonical_Execution,
       Invalid_Run_State => Invalid_Run_State,

@@ -44,6 +44,20 @@ begin
         ("SRC-01:v2:999999999999999999999999999:x", SRC_01, "a", "b", "c"),
       "malformed framing and overflowing lengths are rejected");
    Assert
+     (not Ada_Quality.Finding_Identity.Matches (Key & "#2x", SRC_01, Rule, Path, Message),
+      "occurrence suffixes reject nondigits");
+   Assert
+     (not Ada_Quality.Finding_Identity.Matches
+        ("SRC-01:v2:1:a", SRC_01, "a", "", ""),
+      "truncated framed identities are rejected");
+   Assert
+     (not Ada_Quality.Finding_Identity.Matches
+        ("SRC-01:v2:5:a1:b1:c", SRC_01, "a", "b", "c"),
+      "framed identities reject fields longer than their remaining input");
+   Assert
+     (Ada_Quality.Finding_Identity.Matches (Contextual & "#2", SRC_01, Rule, Path, Message),
+      "context hashes accept a canonical occurrence suffix");
+   Assert
      (not Ada_Quality.Finding_Identity.Matches
         (Contextual (Contextual'First .. Contextual'Last - 1) & "G", SRC_01, Rule, Path, Message) and then
       not Ada_Quality.Finding_Identity.Matches
@@ -54,6 +68,9 @@ begin
       Ada_Quality.Finding_Identity.Legacy_Key (Key & "#2") = Legacy & "#2" and then
       Ada_Quality.Finding_Identity.Legacy_Key ("malformed:v2:key") = "malformed:v2:key",
       "legacy compatibility aliases are derived only from valid identities");
+   Assert
+     (Ada_Quality.Finding_Identity.Legacy_Key ("SRC-01:v2:bad") = "SRC-01:v2:bad",
+      "malformed structured identities remain unchanged during legacy conversion");
    declare
       Empty_Key : constant String := Ada_Quality.Finding_Identity.Create (STR_01, "", "", "");
       Padded    : constant String := "[" & Key & "]";

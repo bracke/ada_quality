@@ -38,7 +38,6 @@ with Ada_Quality.HTML;
 with Ada_Quality.Indicators;
 with Ada_Quality.JSON;
 with Ada_Quality.JSON_Administration;
-with Ada_Quality.JSON_Assessments;
 with Ada_Quality.JSON_Reports;
 with Ada_Quality.Pagination;
 with Ada_Quality.Policy;

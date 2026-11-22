@@ -101,7 +101,7 @@ private
       Invalid_Measurement, Contradictory_Measurement_Active,
       Noncanonical_Measurement, Missing_Measurement_Semantics,
       Noncanonical_Measurement_Semantics, Duplicate_Finding, Malformed_Finding, Noncanonical_Finding,
-      Inactive_Finding, Mismatched_Finding,
+      Inactive_Finding, Mismatched_Finding, Legacy_Finding_Identity,
       Malformed_Execution, Noncanonical_Execution,
       Invalid_Run_State, Unsupported_Evidence_Format, Malformed_Run_Timestamp,
       Incomplete_Run_Timestamps, Orphaned_Run_Finish, Inverted_Run_Timestamps,

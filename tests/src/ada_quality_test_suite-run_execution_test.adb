@@ -40,6 +40,21 @@ declare
         Arguments => Project_Tools.Processes.No_Arguments,
         Timeout_Seconds => 1,
         Maximum_Bytes => 32);
+   Escaped_Missing : constant Ada_Quality.Execution.Run_Result :=
+     Ada_Quality.Execution.Run
+       (Directory => Ada.Directories.Current_Directory,
+        Program => "missing'\" & ASCII.LF & ASCII.CR & ASCII.HT,
+        Arguments => Project_Tools.Processes.No_Arguments,
+        Timeout_Seconds => 1,
+        Maximum_Bytes => 32);
+   Short_Option : constant Ada_Quality.Execution.Run_Result :=
+     Ada_Quality.Execution.Run
+       (Directory => Ada.Directories.Current_Directory,
+        Program => "true",
+        Arguments => Project_Tools.Processes.Arguments
+          ([Project_Tools.Processes.Argument ("-abc")]),
+        Timeout_Seconds => 1,
+        Maximum_Bytes => 32);
    Tail_A : constant Ada_Quality.Execution.Run_Result :=
      Ada_Quality.Execution.Run
        (Directory => Ada.Directories.Current_Directory, Program => "printf",
@@ -170,6 +185,18 @@ begin
      "output larger than the internal process buffer completes with bounded capture");
    Assert (Length (Flood.Output) = 5, "large streamed output retains only the configured byte limit");
    Assert (Missing.Status = Ada_Quality.Execution.Spawn_Error, "missing executable is a spawn error");
+   Assert
+     (Escaped_Missing.Status = Ada_Quality.Execution.Spawn_Error and then
+      Ada.Strings.Fixed.Index (To_String (Escaped_Missing.Command), "\'") > 0 and then
+      Ada.Strings.Fixed.Index (To_String (Escaped_Missing.Command), "\\") > 0 and then
+      Ada.Strings.Fixed.Index (To_String (Escaped_Missing.Command), "\n") > 0 and then
+      Ada.Strings.Fixed.Index (To_String (Escaped_Missing.Command), "\r") > 0 and then
+      Ada.Strings.Fixed.Index (To_String (Escaped_Missing.Command), "\t") > 0,
+      "auditable command images escape control and quoting characters");
+   Assert
+     (Short_Option.Status = Ada_Quality.Execution.Completed and then Short_Option.Exit_Code = 0 and then
+      Ada.Strings.Fixed.Index (To_String (Short_Option.Command), "-a<value>") > 0,
+      "auditable command images retain short-option shape without values");
    declare
       type Concurrent_Results is array (Positive range 1 .. 2) of Ada_Quality.Execution.Run_Result;
       Results : Concurrent_Results;
