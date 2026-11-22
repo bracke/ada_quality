@@ -308,6 +308,19 @@ begin
         (Ada_Quality.Checks.Source_Fingerprint (First_Tree) =
            To_String (First_Fingerprint),
          "runner-local Alire installations do not change portable source identity");
+      Ada.Directories.Create_Path (First_Tree & "/var");
+      Project_Tools.Files.Write_Text_File
+        (First_Tree & "/var/coordinator.db", "runtime state A");
+      Assert
+        (Ada_Quality.Checks.Source_Fingerprint (First_Tree) =
+           To_String (First_Fingerprint),
+         "runtime state directories do not change portable source identity");
+      Project_Tools.Files.Write_Text_File
+        (First_Tree & "/var/coordinator.db", "runtime state B");
+      Assert
+        (Ada_Quality.Checks.Source_Fingerprint (First_Tree) =
+           To_String (First_Fingerprint),
+         "runtime state mutations retain one source identity");
       Project_Tools.Files.Write_Text_File
         (First_Tree & "/ada_quality-checks.ali", "compiler artifact");
       Project_Tools.Files.Write_Text_File
@@ -338,7 +351,8 @@ begin
          To_Unbounded_String ("/alire_install/"), To_Unbounded_String ("/bin/"),
          To_Unbounded_String ("/obj/"), To_Unbounded_String ("/cov-bin/"),
          To_Unbounded_String ("/cov-obj/"), To_Unbounded_String ("/coverage/*"),
-         To_Unbounded_String ("/lib/"), To_Unbounded_String ("/gnatprove/"),
+         To_Unbounded_String ("/lib/"), To_Unbounded_String ("/var/"),
+         To_Unbounded_String ("/gnatprove/"),
          To_Unbounded_String ("/.ada-quality.db.*"), To_Unbounded_String ("*.ali"),
          To_Unbounded_String ("*.o"), To_Unbounded_String ("*.bexch"),
          To_Unbounded_String ("*.gcda"), To_Unbounded_String ("*.gcno"),

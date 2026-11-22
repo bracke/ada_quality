@@ -12,6 +12,7 @@
 /cov-bin/
 /cov-obj/
 /lib/
+/var/
 /gnatprove/
 /tests/bin/
 /tests/obj/

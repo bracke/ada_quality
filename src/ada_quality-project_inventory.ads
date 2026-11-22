@@ -13,6 +13,7 @@ package Ada_Quality.Project_Inventory is
       Ada.Strings.Unbounded.To_Unbounded_String ("cov-bin"),
       Ada.Strings.Unbounded.To_Unbounded_String ("coverage"),
       Ada.Strings.Unbounded.To_Unbounded_String ("lib"),
+      Ada.Strings.Unbounded.To_Unbounded_String ("var"),
       Ada.Strings.Unbounded.To_Unbounded_String ("gnatprove")];
    --  Directory basenames omitted from portable source traversal.
 
