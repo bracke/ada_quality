@@ -1,3 +1,4 @@
+with Ada_Quality.Release_Checkers;
 separate (Ada_Quality.Checks)
 function Assess
   (Project_Id : Natural;
@@ -37,22 +38,19 @@ is
       return Result;
    end Selected_Project_Files;
    Project_GPRs  : constant Text_Vectors.Vector := Selected_Project_Files;
-   Checker_A     : constant String := Project_Tools.Files.Join (Root, "tools/bin/check_all");
-   Checker_B     : constant String := Project_Tools.Files.Join (Root, "bin/check_all");
-   Checker_C     : constant String := Project_Tools.Files.Join (Root, "tests/bin/check_all");
-   --  The first release checker present, in this precedence order, or empty when none exists. The tests-crate
-   --  location serves projects whose tooling lives entirely in their tests crate.
-   Release_Checker : constant String :=
-     (if Project_Tools.Files.File_Exists (Checker_A) then Checker_A
-      elsif Project_Tools.Files.File_Exists (Checker_B) then Checker_B
-      elsif Project_Tools.Files.File_Exists (Checker_C) then Checker_C
-      else "");
+   Release_Info    : constant Ada_Quality.Release_Checkers.Checker_Info :=
+     Ada_Quality.Release_Checkers.Discover (Root);
+   Release_Project : constant String := To_String (Release_Info.Project_File);
+   --  The first declared release checker, in this precedence order, or empty when none exists. The tests-crate
+   --  location serves projects whose tooling lives entirely in their tests crate. Source discovery makes a clean
+   --  checkout authoritative; a generated executable in the original tree is not required.
+   Release_Checker : constant String := To_String (Release_Info.Executable);
    Test_Manifest : constant String := Project_Tools.Files.Join (Root, "tests/alire.toml");
    Coverage_File : constant String := Project_Tools.Files.Join (Root, "coverage/gcov-summary.txt");
    Before        : constant String := Source_Fingerprint (Root);
    Build_Run, Validation_Run, Warning_Run, Test_Build_Run, Test_Run_1, Test_Run_2,
      Toolchain_Run : Ada_Quality.Execution.Run_Result;
-   Release_Run, Proof_Run, Doc_Run : Ada_Quality.Execution.Run_Result;
+   Release_Build_Run, Release_Run, Proof_Run, Doc_Run : Ada_Quality.Execution.Run_Result;
    Git_Before, Git_After : Ada_Quality.Execution.Run_Result;
    Has_SPARK : Boolean := False;
    Stage : Ada_Quality.Workspaces.Workspace;
@@ -119,6 +117,52 @@ is
       return Run;
    end Execute;
 
+   procedure Measure_Warnings is
+   begin
+      for Index in Project_GPRs.First_Index .. Project_GPRs.Last_Index loop
+         declare
+            Original_Project : constant String := Project_Tools.Files.Join
+              (To_String (Execution_Root), Relative (Root, To_String (Project_GPRs (Index))));
+            Original_Name : constant String := GPR_Project_Name (Original_Project);
+            Inherited_Switches : constant String :=
+              (if GPR_Has_Compiler_Package (Original_Project)
+               then Original_Name & ".Compiler'Default_Switches (""Ada"") & "
+               else "");
+            Suffix : constant String := Ada.Strings.Fixed.Trim (Positive'Image (Index), Ada.Strings.Both);
+            Wrapper_Name : constant String := "Ada_Quality_Warning_Gate_" & Suffix;
+            Warning_Project : constant String := Ada_Quality.Workspaces.Scratch_Path
+              (Stage, "ada_quality_warning_gate_" & Suffix & ".gpr");
+            Current_Run : Ada_Quality.Execution.Run_Result;
+         begin
+            if Original_Name'Length = 0 then
+               raise Constraint_Error with "cannot determine GPR project name: " & Original_Project;
+            end if;
+            Project_Tools.Files.Write_Text_File
+              (Warning_Project,
+               "project " & Wrapper_Name & " extends """ & GPR_String (Original_Project) & """ is" &
+               Ada.Characters.Latin_1.LF &
+               "   package Compiler is" & Ada.Characters.Latin_1.LF &
+               "      for Default_Switches (""Ada"") use " & Inherited_Switches &
+               "(""-gnatwa"", ""-gnatwe"");" & Ada.Characters.Latin_1.LF &
+               "   end Compiler;" & Ada.Characters.Latin_1.LF &
+               "end " & Wrapper_Name & ";" & Ada.Characters.Latin_1.LF);
+            Current_Run := Execute
+              ("compiler-warning-build-" & Suffix, To_String (Execution_Root),
+               Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
+               Args ([Project_Tools.Processes.Argument ("exec"), Project_Tools.Processes.Argument ("--"),
+               Project_Tools.Processes.Argument ("gprbuild"), Project_Tools.Processes.Argument ("-P"),
+               Project_Tools.Processes.Argument (Warning_Project), Project_Tools.Processes.Argument ("-p"),
+               Project_Tools.Processes.Argument ("-f")]));
+            if Index = Project_GPRs.First_Index or else
+              (Warning_Run.Status = Ada_Quality.Execution.Completed and then Warning_Run.Exit_Code = 0 and then
+               (Current_Run.Status /= Ada_Quality.Execution.Completed or else Current_Run.Exit_Code /= 0))
+            then
+               Warning_Run := Current_Run;
+            end if;
+         end;
+      end loop;
+   end Measure_Warnings;
+
    procedure Measure_Build is
    begin
    Result.Project_Id := Project_Id;
@@ -146,7 +190,8 @@ is
      "standard src layout present", "missing src directory", Root));
    Add (Present (Project_Tools.Files.File_Exists (Test_Manifest), STR_04,
      "test subcrate present", "missing tests/alire.toml", Test_Manifest));
-   Add (Present (Release_Checker'Length > 0, STR_05, "release checker present", "missing release checker", Root));
+   Add (Present (Release_Checker'Length > 0, STR_05, "release checker present", "missing release checker",
+     (if Release_Project'Length > 0 then Release_Project else Root)));
 
    if Project_Tools.Files.File_Exists (Manifest) and then Valid_Manifest (Manifest_Data) and then
      Any_GPR'Length > 0
@@ -160,49 +205,7 @@ is
          Args ([Project_Tools.Processes.Argument ("build"),
          Project_Tools.Processes.Argument ("--validation"), Project_Tools.Processes.Argument ("--"),
          Project_Tools.Processes.Argument ("-f")]));
-      for Index in Project_GPRs.First_Index .. Project_GPRs.Last_Index loop
-         declare
-            Original_Project : constant String := Project_Tools.Files.Join
-              (To_String (Execution_Root), Relative (Root, To_String (Project_GPRs (Index))));
-            Original_Name : constant String := GPR_Project_Name (Original_Project);
-            Inherited_Switches : constant String :=
-              (if GPR_Has_Compiler_Package (Original_Project)
-               then Original_Name & ".Compiler'Default_Switches (""Ada"") & "
-               else "");
-            Suffix : constant String := Ada.Strings.Fixed.Trim (Positive'Image (Index), Ada.Strings.Both);
-            Wrapper_Name : constant String := "Ada_Quality_Warning_Gate_" & Suffix;
-            Warning_Project : constant String := Ada_Quality.Workspaces.Scratch_Path
-              (Stage, "ada_quality_warning_gate_" & Suffix & ".gpr");
-            Current_Run : Ada_Quality.Execution.Run_Result;
-         begin
-            if Original_Name'Length = 0 then
-               raise Constraint_Error with "cannot determine GPR project name: " & Original_Project;
-            end if;
-            Project_Tools.Files.Write_Text_File
-              (Warning_Project,
-               "project " & Wrapper_Name & " extends """ & GPR_String (Original_Project) & """ is" &
-               Ada.Characters.Latin_1.LF &
-               "   package Compiler is" & Ada.Characters.Latin_1.LF &
-               "      for Default_Switches (""Ada"") use " & Inherited_Switches &
-               "(""-gnatwa"", ""-gnatwe"");" &
-               Ada.Characters.Latin_1.LF &
-               "   end Compiler;" & Ada.Characters.Latin_1.LF &
-               "end " & Wrapper_Name & ";" & Ada.Characters.Latin_1.LF);
-            Current_Run := Execute
-              ("compiler-warning-build-" & Suffix, To_String (Execution_Root),
-               Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
-               Args ([Project_Tools.Processes.Argument ("exec"), Project_Tools.Processes.Argument ("--"),
-               Project_Tools.Processes.Argument ("gprbuild"), Project_Tools.Processes.Argument ("-P"),
-               Project_Tools.Processes.Argument (Warning_Project), Project_Tools.Processes.Argument ("-p"),
-               Project_Tools.Processes.Argument ("-f")]));
-            if Index = Project_GPRs.First_Index or else
-              (Warning_Run.Status = Ada_Quality.Execution.Completed and then Warning_Run.Exit_Code = 0 and then
-               (Current_Run.Status /= Ada_Quality.Execution.Completed or else Current_Run.Exit_Code /= 0))
-            then
-               Warning_Run := Current_Run;
-            end if;
-         end;
-      end loop;
+      Measure_Warnings;
       Toolchain_Run := Execute
         ("gnat-toolchain", To_String (Execution_Root), Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
          Args ([Project_Tools.Processes.Argument ("exec"),
@@ -522,13 +525,44 @@ is
 
    end Measure_Dependencies_And_Security;
 
+   procedure Build_Release_Checker
+     (Staged_Project : String;
+      Staged_Checker : String;
+      Recorded       : out Boolean) is
+   begin
+      Recorded := False;
+      if Project_Tools.Files.File_Exists (Staged_Checker) or else Staged_Project'Length = 0 then
+         return;
+      end if;
+      Release_Build_Run := Execute
+        ("release-checker-build", To_String (Execution_Root),
+         Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
+         Args ([Project_Tools.Processes.Argument ("exec"),
+         Project_Tools.Processes.Argument ("--"), Project_Tools.Processes.Argument ("gprbuild"),
+         Project_Tools.Processes.Argument ("-P"), Project_Tools.Processes.Argument (Staged_Project),
+         Project_Tools.Processes.Argument ("-p")]));
+      if Release_Build_Run.Status /= Ada_Quality.Execution.Completed or else
+        Release_Build_Run.Exit_Code /= 0
+      then
+         Add (Tool_Result
+           (REL_01, Release_Build_Run, "release checker builds", "release checker build failed"));
+         Recorded := True;
+      end if;
+   end Build_Release_Checker;
+
    procedure Measure_Release is
    begin
    if Release_Checker'Length > 0 then
       declare
          Staged_Checker : constant String := Project_Tools.Files.Join
            (To_String (Execution_Root), Relative (Root, Release_Checker));
+         Staged_Project : constant String :=
+           (if Release_Project'Length = 0 then ""
+            else Project_Tools.Files.Join
+              (To_String (Execution_Root), Relative (Root, Release_Project)));
+         Result_Recorded : Boolean := False;
       begin
+         Build_Release_Checker (Staged_Project, Staged_Checker, Result_Recorded);
          if Project_Tools.Files.File_Exists (Staged_Checker) then
             Release_Run := Execute
               ("release-checker", To_String (Execution_Root), Staged_Checker,
@@ -545,8 +579,9 @@ is
                   else Release_Run.Exit_Code);
             end if;
             Add (Tool_Result (REL_01, Release_Run, "release checker passes", "release checker failed"));
-         else
-            Add (Blocked_Result (REL_01, "release checker absent from staged build", Staged_Checker));
+         elsif not Result_Recorded then
+            Add (Violated
+              (REL_01, "release checker build did not produce its declared executable", Staged_Checker));
          end if;
       end;
    else

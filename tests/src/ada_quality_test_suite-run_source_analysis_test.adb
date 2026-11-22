@@ -254,9 +254,30 @@ begin
       "pragma SPARK_Mode (On);" & ASCII.LF & "package Proved is end Proved;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
      (Root & "/spark_example.gpr", "project Spark_Example is end Spark_Example;" & ASCII.LF);
+   Ada.Directories.Create_Path (Root & "/tools/src");
+   Project_Tools.Files.Write_Text_File
+     (Root & "/alire.toml", "name = ""spark_example""" & ASCII.LF &
+      "description = ""isolated release checker fixture""" & ASCII.LF &
+      "version = ""0.1.0""" & ASCII.LF & "licenses = ""MIT""" & ASCII.LF &
+      "authors = [""Ada Quality Tests""]" & ASCII.LF &
+      "maintainers = [""Ada Quality Tests <tests@example.invalid>""]" & ASCII.LF &
+      "maintainers-logins = [""ada-quality-tests""]" & ASCII.LF &
+      "project-files = [""spark_example.gpr""]" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/tools/release_tools.gpr",
+      "project Release_Tools is" & ASCII.LF &
+      "   for Source_Dirs use (""src"");" & ASCII.LF &
+      "   for Object_Dir use ""obj"";" & ASCII.LF &
+      "   for Exec_Dir use ""bin"";" & ASCII.LF &
+      "   for Main use (""check_all.adb"");" & ASCII.LF &
+      "   for Create_Missing_Dirs use ""True"";" & ASCII.LF &
+      "end Release_Tools;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/tools/src/check_all.adb", "procedure Check_All is begin null; end Check_All;" & ASCII.LF);
    declare
       Incomplete : constant Assessment := Ada_Quality.Checks.Assess (98_765, Root, Policy);
       Proof      : Indicator_Result;
+      Release    : Indicator_Result;
    begin
       Assert (Incomplete.Results.Length = 33 and then
         Incomplete.Status = Assessment_Completed,
@@ -264,10 +285,15 @@ begin
       for Item of Incomplete.Results loop
          if Item.Indicator = PRF_01 then
             Proof := Item;
+         elsif Item.Indicator = REL_01 then
+            Release := Item;
          end if;
       end loop;
       Assert (Proof.Indicator = PRF_01 and then Proof.Applicable and then Proof.Compliance /= Pass,
         "a dedicated proof project is proved, and a failed proof cannot pass");
+      Assert (Release.Indicator = REL_01 and then Release.Compliance = Pass,
+        "a declared release checker is built from source in the isolated workspace: " &
+        To_String (Release.Summary) & " / " & To_String (Release.Evidence));
    end;
    declare
       First_Tree  : constant String := Fixture_Root & "/fingerprint_framing_a";
