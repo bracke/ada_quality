@@ -9,6 +9,7 @@
 # Build products
 /bin/
 /obj/
+obj-*/
 /cov-bin/
 /cov-obj/
 /lib/

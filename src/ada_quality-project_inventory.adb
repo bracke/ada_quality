@@ -34,6 +34,10 @@ package body Ada_Quality.Project_Inventory is
    function Contains (Text, Pattern : String) return Boolean is
      (Ada.Strings.Fixed.Index (Text, Pattern) > 0);
 
+   function Has_Prefix (Text, Prefix : String) return Boolean is
+     (Text'Length >= Prefix'Length and then
+      Text (Text'First .. Text'First + Prefix'Length - 1) = Prefix);
+
    function Has_Suffix (Text, Suffix : String) return Boolean is
      (Text'Length >= Suffix'Length and then
       Text (Text'Last - Suffix'Length + 1 .. Text'Last) = Suffix);
@@ -59,14 +63,16 @@ package body Ada_Quality.Project_Inventory is
    end Relative;
 
    function Is_Excluded_Source_Directory (Name : String) return Boolean is
-     (Listed (Name, Metadata_Directories) or else Listed (Name, Artifact_Directories));
+     (Listed (Name, Metadata_Directories) or else Listed (Name, Artifact_Directories) or else
+      Has_Prefix (Name, "obj-"));
 
    function Is_Excluded_Staging_Directory (Name : String) return Boolean is
      (Listed (Name, Metadata_Directories) or else
-      (Name /= "coverage" and then Listed (Name, Artifact_Directories)));
+      (Name /= "coverage" and then
+       (Listed (Name, Artifact_Directories) or else Has_Prefix (Name, "obj-"))));
 
    function Is_Artifact_Directory (Name : String) return Boolean is
-     (Listed (Name, Artifact_Directories));
+     (Listed (Name, Artifact_Directories) or else Has_Prefix (Name, "obj-"));
 
    function Is_Generated_File (Root, Path : String) return Boolean is
       Name : constant String := Ada.Directories.Simple_Name (Path);

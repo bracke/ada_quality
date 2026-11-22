@@ -376,6 +376,7 @@ begin
         [To_Unbounded_String ("/.alire/"), To_Unbounded_String ("/alire/"),
          To_Unbounded_String ("/alire_install/"), To_Unbounded_String ("/bin/"),
          To_Unbounded_String ("/obj/"), To_Unbounded_String ("/cov-bin/"),
+         To_Unbounded_String ("obj-*/"),
          To_Unbounded_String ("/cov-obj/"), To_Unbounded_String ("/coverage/*"),
          To_Unbounded_String ("/lib/"), To_Unbounded_String ("/var/"),
          To_Unbounded_String ("/gnatprove/"),
@@ -388,7 +389,10 @@ begin
       Assert
         (Project_Root'Length > 0 and then
          not Ada_Quality.Project_Inventory.Is_Excluded_Staging_Directory ("coverage") and then
-         Ada_Quality.Project_Inventory.Is_Excluded_Source_Directory ("coverage"),
+         Ada_Quality.Project_Inventory.Is_Excluded_Source_Directory ("coverage") and then
+         Ada_Quality.Project_Inventory.Is_Excluded_Source_Directory ("obj-e2e") and then
+         Ada_Quality.Project_Inventory.Is_Excluded_Staging_Directory ("obj-e2e") and then
+         Ada_Quality.Project_Inventory.Is_Artifact_Directory ("obj-e2e"),
          "the shared inventory retains canonical coverage only while staging");
       for Name of Ada_Quality.Project_Inventory.Excluded_Source_Directories loop
          Assert

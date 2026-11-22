@@ -219,15 +219,22 @@ begin
    Project_Tools.Files.Delete_Tree (Root & "/src/outside");
    Project_Tools.Files.Delete_Tree (Root & "/src/cycle");
    State_Before := To_Unbounded_String (Ada_Quality.Checks.Project_State_Fingerprint (Root));
+   Before := To_Unbounded_String (Ada_Quality.Checks.Source_Fingerprint (Root));
    Ada.Directories.Create_Path (Root & "/obj");
+   Ada.Directories.Create_Path (Root & "/tests/obj-e2e");
    Ada.Directories.Create_Path (Root & "/coverage");
    Project_Tools.Files.Write_Text_File (Root & "/obj/generated.o", "generated");
+   Project_Tools.Files.Write_Text_File
+     (Root & "/tests/obj-e2e/b__generated.adb", "procedure B__Generated is begin null; end B__Generated;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File (Root & "/coverage/generated.txt", "generated");
    Project_Tools.Files.Write_Text_File (Root & "/coverage/gcov-summary.txt", "summary");
    Project_Tools.Files.Write_Text_File (Root & "/coverage/gcov-stability.txt", "stability");
    Project_Tools.Files.Write_Text_File (Root & "/loose.ali", "compiler artifact");
    Project_Tools.Files.Write_Text_File (Root & "/test.stdout", "test output");
    Project_Tools.Files.Write_Text_File (Root & "/.ada-quality.db", "assessment database");
+   Assert
+     (Before = To_Unbounded_String (Ada_Quality.Checks.Source_Fingerprint (Root)),
+      "named GPR object directories do not change portable source identity");
    Assert
      (State_Before /= To_Unbounded_String (Ada_Quality.Checks.Project_State_Fingerprint (Root)),
       "generated build artifacts participate in the deterministic project-state fingerprint");
@@ -239,6 +246,8 @@ begin
      "staging recursively copies local pin targets without using the original dependency tree");
    Assert (not Project_Tools.Files.Exists (Ada_Quality.Workspaces.Path (Stage) & "/obj"),
      "staging excludes generated build trees");
+   Assert (not Project_Tools.Files.Exists (Ada_Quality.Workspaces.Path (Stage) & "/tests/obj-e2e"),
+     "staging excludes named GPR object directories");
    Assert
      (not Project_Tools.Files.File_Exists (Ada_Quality.Workspaces.Path (Stage) & "/loose.ali") and then
       not Project_Tools.Files.File_Exists (Ada_Quality.Workspaces.Path (Stage) & "/test.stdout") and then
