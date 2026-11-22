@@ -1,0 +1,8 @@
+# Release qualification policy. The release profile keeps the portfolio
+# thresholds and requires complete evidence for every indicator.
+coverage_minimum_basis_points = 9000
+maximum_source_lines = 1000
+maximum_complexity = 15
+process_timeout_seconds = 600
+maximum_output_bytes = 1048576
+require_clean_worktree = false
