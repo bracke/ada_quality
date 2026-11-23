@@ -198,6 +198,8 @@ package body Ada_Quality.Workspaces is
          type Section_Kind is (Other_Section, Pins_Section, Solution_Link_Section);
          Section         : Section_Kind := Other_Section;
          Multiline_Quote : Character := Character'Val (0);
+         Pending_Link    : Unbounded_String;
+         Remote_Link     : Boolean := False;
 
          function Key_Character (Value : Character) return Boolean is
            (Value in 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' or else Value in '_' | '-');
@@ -405,7 +407,7 @@ package body Ada_Quality.Workspaces is
             raise Workspace_Error with "unterminated local pin path in " & Manifest;
          end Decode_String;
 
-         function Path_Value_Position (Line : String) return Natural is
+         function Value_Position (Line, Key_Name : String) return Natural is
             Position : Natural := Line'First;
 
             function Value_After_Key (After_Key : Natural) return Natural is
@@ -426,7 +428,7 @@ package body Ada_Quality.Workspaces is
                      Last : Natural;
                      Key  : constant String := Decode_String (Line, Position, Last);
                   begin
-                     if Key = "path" then
+                     if Key = Key_Name then
                         declare
                            Value : constant Natural := Value_After_Key (Last + 1);
                         begin
@@ -435,22 +437,33 @@ package body Ada_Quality.Workspaces is
                      end if;
                      Position := Last + 1;
                   end;
-               elsif Position + 3 <= Line'Last and then Line (Position .. Position + 3) = "path" and then
+               elsif Position + Key_Name'Length - 1 <= Line'Last and then
+                 Line (Position .. Position + Key_Name'Length - 1) = Key_Name and then
                  (Position = Line'First or else not Key_Character (Line (Position - 1))) and then
-                 (Position + 3 = Line'Last or else not Key_Character (Line (Position + 4)))
+                 (Position + Key_Name'Length - 1 = Line'Last or else
+                  not Key_Character (Line (Position + Key_Name'Length)))
                then
                   declare
-                     Value : constant Natural := Value_After_Key (Position + 4);
+                     Value : constant Natural := Value_After_Key (Position + Key_Name'Length);
                   begin
                      if Value > 0 then return Value; end if;
                   end;
-                  Position := Position + 4;
+                  Position := Position + Key_Name'Length;
                else
                   Position := Position + 1;
                end if;
             end loop;
             return 0;
-         end Path_Value_Position;
+         end Value_Position;
+
+         procedure Finish_Section is
+         begin
+            if Section = Solution_Link_Section and then Length (Pending_Link) > 0 and then not Remote_Link then
+               Copy_Pin (To_String (Pending_Link));
+            end if;
+            Pending_Link := Null_Unbounded_String;
+            Remote_Link := False;
+         end Finish_Section;
 
          procedure Process_Line (Raw_Line : String) is
             Line       : constant String := Sanitized (Raw_Line);
@@ -460,6 +473,7 @@ package body Ada_Quality.Workspaces is
          begin
             if Clean'Length = 0 then return; end if;
             if Clean (Clean'First) = '[' then
+               Finish_Section;
                if Header = "[[pins]]" then
                   Section := Pins_Section;
                elsif Header = "[solution.state.link]" then
@@ -470,15 +484,23 @@ package body Ada_Quality.Workspaces is
                return;
             end if;
             if Multiline_Quote /= Character'Val (0) or else Section = Other_Section then return; end if;
-            Value_At := Path_Value_Position (Line);
+            if Section = Solution_Link_Section and then Value_Position (Line, "url") > 0 then
+               Remote_Link := True;
+            end if;
+            Value_At := Value_Position (Line, "path");
             if Value_At > 0 then
                if Value_At > Line'Last then
                   raise Workspace_Error with "missing local pin path in " & Manifest;
                end if;
                declare
                   Last : Natural;
+                  Value : constant String := Decode_String (Line, Value_At, Last);
                begin
-                  Copy_Pin (Decode_String (Line, Value_At, Last));
+                  if Section = Pins_Section then
+                     Copy_Pin (Value);
+                  else
+                     Pending_Link := To_Unbounded_String (Value);
+                  end if;
                end;
             end if;
          end Process_Line;
@@ -499,6 +521,7 @@ package body Ada_Quality.Workspaces is
          if Multiline_Quote /= Character'Val (0) then
             raise Workspace_Error with "unterminated multiline TOML string in " & Manifest;
          end if;
+         Finish_Section;
       end Copy_Pins;
 
       procedure Copy_Crate

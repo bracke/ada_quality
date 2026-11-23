@@ -6,6 +6,7 @@ package Ada_Quality.Project_Inventory is
    Excluded_Source_Directories : constant Project_Tools.Files.Name_List :=
      [Ada.Strings.Unbounded.To_Unbounded_String (".git"),
       Ada.Strings.Unbounded.To_Unbounded_String (".alire"),
+      Ada.Strings.Unbounded.To_Unbounded_String ("alire"),
       Ada.Strings.Unbounded.To_Unbounded_String ("alire_install"),
       Ada.Strings.Unbounded.To_Unbounded_String ("obj"),
       Ada.Strings.Unbounded.To_Unbounded_String ("bin"),

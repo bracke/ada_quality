@@ -48,8 +48,9 @@ is
    Test_Manifest : constant String := Project_Tools.Files.Join (Root, "tests/alire.toml");
    Coverage_File : constant String := Project_Tools.Files.Join (Root, "coverage/gcov-summary.txt");
    Before        : constant String := Source_Fingerprint (Root);
-   Build_Run, Validation_Run, Warning_Run, Test_Build_Run, Test_Run_1, Test_Run_2,
-     Toolchain_Run : Ada_Quality.Execution.Run_Result;
+   Dependency_Run, Build_Run, Validation_Run, Warning_Run, Test_Dependency_Run,
+     Test_Build_Run, Test_Run_1, Test_Run_2, Toolchain_Run : Ada_Quality.Execution.Run_Result;
+   pragma Unreferenced (Dependency_Run, Test_Dependency_Run);
    Release_Build_Run, Release_Run, Proof_Run, Doc_Run : Ada_Quality.Execution.Run_Result;
    Git_Before, Git_After : Ada_Quality.Execution.Run_Result;
    Has_SPARK : Boolean := False;
@@ -196,6 +197,10 @@ is
    if Project_Tools.Files.File_Exists (Manifest) and then Valid_Manifest (Manifest_Data) and then
      Any_GPR'Length > 0
    then
+      Dependency_Run := Execute
+        ("alire-dependency-update", To_String (Execution_Root),
+         Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
+         Args ([Project_Tools.Processes.Argument ("update")]));
       Build_Run := Execute
         ("alire-build", To_String (Execution_Root), Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
          Args ([Project_Tools.Processes.Argument ("build")]));
@@ -261,6 +266,10 @@ is
    if Project_Tools.Files.File_Exists (Test_Manifest) and then
      Build_Run.Status = Ada_Quality.Execution.Completed and then Build_Run.Exit_Code = 0
    then
+      Test_Dependency_Run := Execute
+        ("aunit-dependency-update", Test_Directory,
+         Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
+         Args ([Project_Tools.Processes.Argument ("update")]));
       Test_Build_Run := Execute
         ("aunit-build", Test_Directory, Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
          Args ([Project_Tools.Processes.Argument ("exec"),

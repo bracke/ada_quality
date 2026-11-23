@@ -63,7 +63,7 @@ package body Ada_Quality.Project_Inventory is
    end Relative;
 
    function Is_Excluded_Source_Directory (Name : String) return Boolean is
-     (Listed (Name, Metadata_Directories) or else Listed (Name, Artifact_Directories) or else
+     (Name = "alire" or else Listed (Name, Metadata_Directories) or else Listed (Name, Artifact_Directories) or else
       Has_Prefix (Name, "obj-"));
 
    function Is_Excluded_Staging_Directory (Name : String) return Boolean is

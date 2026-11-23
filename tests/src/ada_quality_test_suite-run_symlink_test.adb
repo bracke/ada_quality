@@ -181,8 +181,16 @@ begin
      (Root & "/alire/alire.lock",
       "[solution.state.link]" & ASCII.LF &
       "path = '../symlink_outside'" & ASCII.LF &
+      "[[solution.state]]" & ASCII.LF &
+      "[solution.state.link]" & ASCII.LF &
+      "path = 'alire/cache/pins/remote_deadbeef'" & ASCII.LF &
+      "url = 'https://example.invalid/remote.git'" & ASCII.LF &
       "[solution.state.release.configuration]" & ASCII.LF &
       "path = '../../../unrelated-key-is-not-a-pin'" & ASCII.LF);
+   Ada.Directories.Create_Path (Root & "/alire/cache/pins/remote_deadbeef");
+   Project_Tools.Files.Write_Text_File
+     (Root & "/alire/cache/pins/remote_deadbeef/remote.gpr",
+      "project Remote is end Remote;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
      (Root & "/alire/build_hash_inputs", "generated and stale" & ASCII.LF);
    Before := To_Unbounded_String (Ada_Quality.Checks.Source_Fingerprint (Root));
@@ -223,18 +231,22 @@ begin
    Ada.Directories.Create_Path (Root & "/obj");
    Ada.Directories.Create_Path (Root & "/tests/obj-e2e");
    Ada.Directories.Create_Path (Root & "/coverage");
+   Ada.Directories.Create_Path (Root & "/alire/cache/pins/dependency/src");
    Project_Tools.Files.Write_Text_File (Root & "/obj/generated.o", "generated");
    Project_Tools.Files.Write_Text_File
      (Root & "/tests/obj-e2e/b__generated.adb", "procedure B__Generated is begin null; end B__Generated;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File (Root & "/coverage/generated.txt", "generated");
    Project_Tools.Files.Write_Text_File (Root & "/coverage/gcov-summary.txt", "summary");
    Project_Tools.Files.Write_Text_File (Root & "/coverage/gcov-stability.txt", "stability");
+   Project_Tools.Files.Write_Text_File
+     (Root & "/alire/cache/pins/dependency/src/generated.adb",
+      "procedure Generated is begin null; end Generated;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File (Root & "/loose.ali", "compiler artifact");
    Project_Tools.Files.Write_Text_File (Root & "/test.stdout", "test output");
    Project_Tools.Files.Write_Text_File (Root & "/.ada-quality.db", "assessment database");
    Assert
      (Before = To_Unbounded_String (Ada_Quality.Checks.Source_Fingerprint (Root)),
-      "named GPR object directories do not change portable source identity");
+      "generated directories and the Alire cache do not change portable source identity");
    Assert
      (State_Before /= To_Unbounded_String (Ada_Quality.Checks.Project_State_Fingerprint (Root)),
       "generated build artifacts participate in the deterministic project-state fingerprint");
@@ -244,6 +256,9 @@ begin
    Assert (Project_Tools.Files.File_Exists
      (Ada_Quality.Workspaces.Path (Stage) & "/../symlink_outside/outside.ads"),
      "staging recursively copies local pin targets without using the original dependency tree");
+   Assert (not Project_Tools.Files.Exists
+     (Ada_Quality.Workspaces.Path (Stage) & "/alire/cache/pins/remote_deadbeef"),
+     "staging leaves remote lock entries for Alire to deploy from their immutable origin");
    Assert (not Project_Tools.Files.Exists (Ada_Quality.Workspaces.Path (Stage) & "/obj"),
      "staging excludes generated build trees");
    Assert (not Project_Tools.Files.Exists (Ada_Quality.Workspaces.Path (Stage) & "/tests/obj-e2e"),
