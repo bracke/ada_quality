@@ -394,6 +394,80 @@ begin
    end;
    Project_Tools.Files.Delete_Tree (Root);
    declare
+      Nested_Root : constant String := Root & "/nested_subunits";
+      Nested_Objects : constant String := Nested_Root & "/objects";
+      Rejected : Boolean := False;
+   begin
+      Ada.Directories.Create_Path (Nested_Root & "/src");
+      Ada.Directories.Create_Path (Nested_Objects);
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/alpha.ads", "package Alpha is procedure Outer; end Alpha;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/alpha.adb",
+         "package body Alpha is procedure Outer is separate; end Alpha;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/alpha-outer.adb",
+         "separate (Alpha) procedure Outer is procedure Inner is separate; " &
+         "begin Inner; end Outer;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/alpha-outer-inner.adb",
+         "separate (Alpha.Outer) procedure Inner is procedure Leaf is separate; " &
+         "begin Leaf; end Inner;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/alpha-outer-inner-leaf.adb",
+         "separate (Alpha.Outer.Inner) procedure Leaf is begin null; end Leaf;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File (Nested_Objects & "/alpha.gcno", "fixture");
+      declare
+         Units : constant Ada_Quality.Coverage.Production_Unit_Vectors.Vector :=
+           Ada_Quality.Coverage.Production_Units (Nested_Root);
+      begin
+         Assert
+           (Units.Length = 1 and then To_String (Units.First_Element.Stem) = "alpha" and then
+            Units.First_Element.Subunit_Paths.Length = 3 and then
+            Ada_Quality.Coverage.Missing_Objects (Units, Nested_Objects).Is_Empty,
+            "nested separate bodies retain every source under their ancestor's single coverage object");
+         Assert
+           (not Ada_Quality.Coverage.Has_Complete_Source_Records
+              ("File '" & Nested_Root & "/src/alpha.adb'" & ASCII.LF &
+                 "Lines executed:100.00% of 1" & ASCII.LF,
+               "block 2:`alpha-outer-inner-leaf.adb':1" & ASCII.LF, Units.First_Element),
+            "folding nested subunits never hides a missing compiler-emitted leaf record");
+      end;
+      Project_Tools.Files.Delete_Tree (Nested_Root);
+      Ada.Directories.Create_Path (Nested_Root & "/src");
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/one.adb", "separate (Two) procedure One is begin null; end One;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/two.adb", "separate (One) procedure Two is begin null; end Two;" & ASCII.LF);
+      begin
+         declare
+            Units : constant Ada_Quality.Coverage.Production_Unit_Vectors.Vector :=
+              Ada_Quality.Coverage.Production_Units (Nested_Root);
+         begin
+            Rejected := Units.Is_Empty;
+         end;
+      exception
+         when Constraint_Error => Rejected := True;
+      end;
+      Assert (Rejected, "cyclic nested subunit parents are rejected instead of losing sources or looping");
+      Project_Tools.Files.Delete_Tree (Nested_Root);
+      Ada.Directories.Create_Path (Nested_Root & "/src");
+      Project_Tools.Files.Write_Text_File
+        (Nested_Root & "/src/self.adb", "separate (Self) procedure Self is begin null; end Self;" & ASCII.LF);
+      begin
+         declare
+            Units : constant Ada_Quality.Coverage.Production_Unit_Vectors.Vector :=
+              Ada_Quality.Coverage.Production_Units (Nested_Root);
+         begin
+            Rejected := Units.Is_Empty;
+         end;
+      exception
+         when Constraint_Error => Rejected := True;
+      end;
+      Assert (Rejected, "a self-parenting subunit is rejected");
+      Project_Tools.Files.Delete_Tree (Root);
+   end;
+   declare
       Project_Root : constant String :=
         Project_Tools.Files.Find_Root_Upward (Ada.Directories.Current_Directory, "ada_quality.gpr");
       Project_Policy  : constant Ada_Quality.Policy.Quality_Policy := Ada_Quality.Policy.Default;

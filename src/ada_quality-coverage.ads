@@ -22,7 +22,7 @@ package Ada_Quality.Coverage is
    --  @field Stem GNAT object basename shared by the unit sources.
    --  @field Body_Path Absolute body path, or empty when the unit has no body.
    --  @field Spec_Path Absolute specification path, or empty when the unit has no specification.
-   --  @field Subunit_Paths Separate bodies whose coverage is emitted in this unit's object.
+   --  @field Subunit_Paths Transitive separate bodies whose coverage is emitted in this unit's object.
 
    package Production_Unit_Vectors is new Ada.Containers.Vectors
      (Index_Type => Positive, Element_Type => Production_Unit);

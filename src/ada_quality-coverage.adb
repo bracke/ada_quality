@@ -237,6 +237,73 @@ package body Ada_Quality.Coverage is
          end if;
       end Include_Source;
 
+      function Contains_Subunit (Item : Production_Unit; Stem : Unbounded_String) return Boolean is
+      begin
+         for Path of Item.Subunit_Paths loop
+            if Stem_Of (To_String (Path)) = To_String (Stem) then
+               return True;
+            end if;
+         end loop;
+         return False;
+      end Contains_Subunit;
+
+      function Parent_Of (Child_Index : Positive) return Natural is
+      begin
+         for Parent_Index in Result.First_Index .. Result.Last_Index loop
+            if Child_Index /= Parent_Index
+              and then Contains_Subunit (Result (Parent_Index), Result (Child_Index).Stem)
+            then
+               return Parent_Index;
+            end if;
+         end loop;
+         return 0;
+      end Parent_Of;
+
+      procedure Merge_Subunits (Parent_Index, Child_Index : Positive) is
+         Parent : Production_Unit := Result (Parent_Index);
+         Child : constant Production_Unit := Result (Child_Index);
+      begin
+         if Contains_Subunit (Child, Parent.Stem) then
+            raise Constraint_Error with "cyclic production subunit parents";
+         end if;
+         for Path of Child.Subunit_Paths loop
+            Parent.Subunit_Paths.Append (Path);
+         end loop;
+         Result.Replace_Element (Parent_Index, Parent);
+         Result.Delete (Child_Index);
+      end Merge_Subunits;
+
+      function Fold_One_Subunit return Boolean is
+      begin
+         for Child_Index in Result.First_Index .. Result.Last_Index loop
+            if Length (Result (Child_Index).Body_Path) = 0
+              and then Length (Result (Child_Index).Spec_Path) = 0
+            then
+               if Contains_Subunit (Result (Child_Index), Result (Child_Index).Stem) then
+                  raise Constraint_Error with "cyclic production subunit parent";
+               end if;
+               declare
+                  Parent_Index : constant Natural := Parent_Of (Child_Index);
+               begin
+                  if Parent_Index /= 0 then
+                     Merge_Subunits (Parent_Index, Child_Index);
+                     return True;
+                  end if;
+               end;
+            end if;
+         end loop;
+         return False;
+      end Fold_One_Subunit;
+
+      procedure Fold_Nested_Subunits is
+      begin
+         --  Nested separate bodies share their ancestor's compilation object.
+         --  Each successful pass removes one placeholder, bounding the walk.
+         while Fold_One_Subunit loop
+            null;
+         end loop;
+      end Fold_Nested_Subunits;
+
       function Earlier (Left, Right : Production_Unit) return Boolean is
         (Left.Stem < Right.Stem);
 
@@ -250,6 +317,7 @@ package body Ada_Quality.Coverage is
       for Path of Project_Tools.Files.List_Tree (Source_Root, "*.ads") loop
          Include_Source (To_String (Path), Is_Body => False);
       end loop;
+      Fold_Nested_Subunits;
       Sorting.Sort (Result);
       return Result;
    end Production_Units;
