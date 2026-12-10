@@ -1,7 +1,7 @@
 # Database
 
-The persistent store uses the sibling Ada `database` crate. Schema version 6 contains exactly eight logical typed
-tables and has explicit atomic migrations from versions 1 through 5:
+The persistent store uses the sibling Ada `database` crate. Schema version 7 contains exactly ten logical typed
+tables and has explicit atomic migrations from versions 1 through 6:
 
 1. `projects`
 2. `assessment_runs`
@@ -11,6 +11,8 @@ tables and has explicit atomic migrations from versions 1 through 5:
 6. `tool_executions`
 7. `assessment_events`
 8. `schema_metadata`
+9. `assessment_operations`
+10. `assessment_operation_events`
 
 Every table uses an explicit `Entity` Ada record and explicit `To_Row`, `From_Row`, key extraction, and key-value
 mapping. Rows use integer primary and parent identifiers, typed text fields, and a Boolean activity flag. Project
@@ -36,13 +38,18 @@ persists when a database is relocated or restored from a physical backup, and di
 created at the same path. `Ada_Quality.Reporting.Database_Identity` exposes it independently of the mutable snapshot
 digest; `database stats --format json` emits both identities in its version-2 document.
 
+Version 7 adds immutable assessment operations and their separate append-only journal. Registered-source preparation
+allocates the operation, assessment and initial events atomically; exact caller replay resolves that original run.
+Schema-6 migration preserves the database UUID and all prior row identities and evidence. Legacy lifecycle calls
+cannot publish or interrupt operation-owned runs. Preparation provides no execution or completed quality result.
+
 Measurement state records include the value kind, indicator-contract version, and measurement-method version. This
 is an evidence-format extension within schema 3 rather than a table-layout change. Migration normalizes bare states
 from early schema-3 databases to an explicit legacy v1/v1 interpretation for trend compatibility without changing
 their measurement values.
 
 Opening a persistent database acquires the storage engine's process lock. `database check` verifies the open handle,
-the eight-table catalog, and schema metadata version.
+the ten-table catalog, schema metadata version, and complete request/run/operation-event bindings.
 
 Logical export/import is symmetric: `database import SOURCE --database DESTINATION` creates a new database from the
 native export format and performs a complete integrity check before reporting success. Existing destinations are

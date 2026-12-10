@@ -346,7 +346,7 @@ begin
    Assert (Raised and then not Ada_Quality.Storage.Is_Open (Store),
      "a migration commit fault leaves the database closed at its prior version");
    Ada_Quality.Storage.Open (Store, Path, Create_If_Missing => False);
-   Assert (Ada_Quality.Storage.Integrity.Schema_Version (Store) = 6,
+   Assert (Ada_Quality.Storage.Integrity.Schema_Version (Store) = 7,
      "opening a version-1 database runs the explicit migration to version 6");
    Ada_Quality.Storage.Testing.Set_Schema_Version (Store, 99);
    Raised := False;

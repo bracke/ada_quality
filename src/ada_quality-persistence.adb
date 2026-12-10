@@ -21,7 +21,8 @@ package body Ada_Quality.Persistence is
      [new Wide_Wide_String'("projects"), new Wide_Wide_String'("assessment_runs"),
       new Wide_Wide_String'("indicator_results"), new Wide_Wide_String'("measurements"),
       new Wide_Wide_String'("findings"), new Wide_Wide_String'("tool_executions"),
-      new Wide_Wide_String'("assessment_events"), new Wide_Wide_String'("schema_metadata")];
+      new Wide_Wide_String'("assessment_events"), new Wide_Wide_String'("schema_metadata"),
+      new Wide_Wide_String'("assessment_operations"), new Wide_Wide_String'("assessment_operation_events")];
 
    function Table_Name (Table : Positive) return Wide_Wide_String is (Table_Names (Table).all);
 
@@ -111,7 +112,7 @@ package body Ada_Quality.Persistence is
    function Metadata_Row_Is_Valid (Row : Entity) return Boolean is
      (Row.Id = 1 and then Row.Parent_Id = 0 and then S (Row.Kind) = "schema_version" and then Row.Active and then
       ((S (Row.Payload) in "1" | "2" | "3" | "4" | "5" and then S (Row.State) = "active")
-       or else (S (Row.Payload) = "6" and then Database_Identity (Row) /= "")));
+       or else (S (Row.Payload) in "6" | "7" and then Database_Identity (Row) /= "")));
 
    function Project_Tag_Is_Valid (Name : String) return Boolean is
    begin

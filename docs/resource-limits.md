@@ -19,9 +19,10 @@
 | Reporting projects/runs | 10,000 / 100,000 | snapshot scan limits |
 | Reporting results/measurements | 2,000,000 each | independent snapshot scan limits |
 | Reporting findings/executions/events | 2,000,000 each | independent snapshot scan limits |
+| Reporting operations/operation events | 100,000 / 2,000,000 | share the configured run/event limits |
 | Aggregate reporting rows | 2,500,000 | cumulative snapshot accounting, including metadata |
 | Aggregate reporting text | 256 MiB UTF-8 | cumulative accounting before rows enter the single canonical snapshot; typed assessments decode on demand |
-| Integrity-check rows | 2,500,000 by default | cumulative accounting while the eight tables are scanned |
+| Integrity-check rows | 2,500,000 by default | cumulative accounting while the ten tables are scanned |
 | Integrity-check text | 256 MiB UTF-8 by default | cumulative accounting before rows enter the integrity snapshot |
 | Serialized archive JSON | 256 MiB by default | checked before every incremental output append; no archive DOM is built |
 | Policy source-line ceiling | maximum 1,000,000 | strict policy parser |

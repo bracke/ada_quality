@@ -1,0 +1,305 @@
+with Ada.Finalization;
+with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded;
+with Ada_Quality.Operation_Records;
+with Ada_Quality.Persistence;
+with Ada_Quality.Resource_Limits;
+with Database.Predicates;
+with Database.Transactions;
+with GNAT.Semaphores;
+
+package body Ada_Quality.Storage.Operations is
+   use Ada.Strings.Unbounded;
+   use Ada_Quality.Persistence;
+   use type O.Validation_Code;
+   use type O.Assessment_Scope;
+   use type O.Request_Digest;
+   package C renames Ada_Quality.Operation_Records;
+
+   type Operation_Guard (Control : not null access GNAT.Semaphores.Binary_Semaphore) is
+     new Ada.Finalization.Limited_Controlled with record
+      Acquired : Boolean := False;
+   end record;
+   overriding procedure Initialize (Self : in out Operation_Guard);
+   overriding procedure Finalize (Self : in out Operation_Guard);
+
+   overriding procedure Initialize (Self : in out Operation_Guard) is
+   begin
+      --  Controlled initialization and finalization defer task abort, so an
+      --  aborted caller cannot strand a successfully acquired local guard.
+      select
+         Self.Control.Seize;
+         Self.Acquired := True;
+      else
+         null;
+      end select;
+      if not Self.Acquired then raise Operation_Busy with "another operation call owns this handle"; end if;
+   end Initialize;
+
+   overriding procedure Finalize (Self : in out Operation_Guard) is
+   begin
+      if Self.Acquired then Self.Control.Release; end if;
+   end Finalize;
+
+   function Identity (Item : in out Store; Tx : in out Database.Transactions.Transaction) return String is
+      Row : Entity;
+   begin
+      Require_OK (Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Metadata_Table), 1, Row), "read database identity");
+      if not Metadata_Row_Is_Valid (Row)
+        or else S (Row.Payload) /= Ada.Strings.Fixed.Trim (Current_Schema_Version'Image, Ada.Strings.Both)
+      then
+         raise Storage_Error with "unsupported or invalid operation database metadata";
+      end if;
+      return Ada_Quality.Persistence.Database_Identity (Row);
+   end Identity;
+
+   function Database_Identity (Item : in out Store) return String is
+      Guard : Operation_Guard (Item.Operation_Control'Access);
+      pragma Unreferenced (Guard);
+      Tx : Database.Transactions.Transaction;
+   begin
+      if not Item.Opened then raise Storage_Error with "database is not open"; end if;
+      begin
+         Database.Transactions.Begin_Read (Item.DB, Tx);
+         declare
+            Result : constant String := Identity (Item, Tx);
+         begin
+            Require_OK (Database.Transactions.Commit (Tx), "complete operation database identity read");
+            return Result;
+         end;
+      exception
+         when others =>  --  AQ: audited exception boundary
+            if Database.Transactions.Is_Active (Tx) then Database.Transactions.Rollback (Tx); end if;
+            raise;
+      end;
+   end Database_Identity;
+
+   function Decode
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction; Row : Entity) return Snapshot
+   is
+      Result : Snapshot;
+      Run : Entity;
+   begin
+      if not Row.Active or else Row.Parent_Id = 0 or else not C.Decode_Request (S (Row.Payload), Result.Request) then
+         raise Storage_Error with "invalid immutable assessment operation";
+      end if;
+      Result.Digest := O.Digest (Result.Request);
+      if S (Row.Kind) /= C.Image (C.Key_For (Result.Request)) or else S (Row.State) /= O.Image (Result.Digest) then
+         raise Storage_Error with "assessment operation identity mismatch";
+      end if;
+      Require_OK (Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Assessments_Table), Row.Parent_Id, Run),
+                  "read operation assessment allocation");
+      if Run.Parent_Id /= Natural (Result.Request.Project) or else S (Run.State) /= "running"
+        or else Run.Active or else S (Run.Kind) /= "assessment"
+        or else Field (S (Run.Payload), "source") /= To_String (Result.Request.Source_Fingerprint)
+        or else Field (S (Run.Payload), "policy") /= To_String (Result.Request.Policy_Fingerprint)
+      then
+         raise Storage_Error with "operation assessment allocation does not match its immutable request";
+      end if;
+      Result.Found := True;
+      Result.Run_Id := Row.Parent_Id;
+      return Result;
+   end Decode;
+
+   function Read_Preparations
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction; Database_Id : String)
+      return Entity_Vectors.Vector
+   is
+      Definitions, Events, Runs : Entity_Vectors.Vector;
+      Rows_Read : Natural := 0;
+      Bytes_Read : Natural := 0;
+
+      procedure Account (Row : Entity) is
+         Bytes : constant Natural := S (Row.Kind)'Length + S (Row.State)'Length + S (Row.Payload)'Length;
+      begin
+         Rows_Read := Rows_Read + 1;
+         if Rows_Read > Ada_Quality.Resource_Limits.Maximum_Database_Rows
+           or else Bytes > Ada_Quality.Resource_Limits.Maximum_Database_Text_Bytes - Bytes_Read
+         then
+            raise Storage_Error with "operation journal exceeds its resource limits";
+         end if;
+         Bytes_Read := Bytes_Read + Bytes;
+      end Account;
+
+      procedure Load (Table : Positive; Result : in out Entity_Vectors.Vector) is
+         Cursor : Entity_Tables.Cursor;
+      begin
+         Require_OK (Entity_Tables.Scan (Tx, Item.DB, Item.Schemas (Table),
+                     Database.Predicates.True_Predicate, Cursor), "load operation journal");
+         while Entity_Tables.Has_Element (Cursor) loop
+            declare
+               Row : constant Entity := Entity_Tables.Element (Cursor);
+            begin
+               Account (Row);
+               Result.Append (Row);
+            end;
+            Require_OK (Entity_Tables.Next (Tx, Item.DB, Item.Schemas (Table),
+                        Database.Predicates.True_Predicate, Cursor), "advance operation journal");
+         end loop;
+      end Load;
+   begin
+      Load (Operations_Table, Definitions);
+      Load (Operation_Events_Table, Events);
+      for Row of Definitions loop
+         if Row.Parent_Id = 0 then raise Storage_Error with "operation has no assessment allocation"; end if;
+         declare
+            Run : Entity;
+         begin
+            Require_OK (Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Assessments_Table), Row.Parent_Id, Run),
+                        "load operation assessment allocation");
+            Account (Run);
+            Runs.Append (Run);
+         end;
+      end loop;
+      C.Validate_Preparations (Definitions, Events, Runs, Database_Id);
+      return Definitions;
+   exception
+      when C.Invalid_Persisted_Operation => raise Storage_Error with "invalid assessment operation journal";
+   end Read_Preparations;
+
+   function Find
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction; Key : String) return Snapshot
+   is
+      Result : Snapshot;
+      Rows : constant Entity_Vectors.Vector := Read_Preparations (Item, Tx, Identity (Item, Tx));
+   begin
+      for Row of Rows loop
+         if S (Row.Kind) = Key then Result := Decode (Item, Tx, Row); end if;
+      end loop;
+      return Result;
+   end Find;
+
+   function Lookup (Item : in out Store; Operation : O.Operation_Id) return Snapshot is
+      Guard : Operation_Guard (Item.Operation_Control'Access);
+      pragma Unreferenced (Guard);
+      Tx : Database.Transactions.Transaction;
+   begin
+      if not O.Is_Present (Operation) then raise O.Invalid_Request; end if;
+      if not Item.Opened then raise Storage_Error with "database is not open"; end if;
+      begin
+         Database.Transactions.Begin_Read (Item.DB, Tx);
+         declare
+            Result : constant Snapshot := Find (Item, Tx, C.Image (C.Key_For (Identity (Item, Tx), Operation)));
+         begin
+            Require_OK (Database.Transactions.Commit (Tx), "complete assessment operation lookup");
+            return Result;
+         end;
+      exception
+         when others =>  --  AQ: audited exception boundary
+            if Database.Transactions.Is_Active (Tx) then Database.Transactions.Rollback (Tx); end if;
+            raise;
+      end;
+   end Lookup;
+
+   procedure Check_Project
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction; Request : O.Assessment_Request)
+   is
+      Row : Entity;
+      Path, Tags : Unbounded_String;
+   begin
+      Require_OK (Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Projects_Table), Positive (Request.Project), Row),
+                  "read operation project");
+      if not Project_Row_Is_Valid (Row) or else not Row.Active or else S (Row.State) /= "registered"
+        or else not Decode_Project_Payload (S (Row.Payload), Path, Tags)
+        or else Path /= Request.Project_Path
+      then
+         raise Storage_Error with "assessment operation must bind the active registered project and exact path";
+      end if;
+   end Check_Project;
+
+   function Allocate
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction; Request : O.Assessment_Request)
+      return Snapshot
+   is
+      Operation_Id : constant Positive := Next_Id (Item, Operations_Table);
+      Run_Id : constant Positive := Next_Id (Item, Assessments_Table);
+      Started_Id : constant Positive := Next_Id (Item, Events_Table);
+      Prepared_Id : constant Positive := Next_Id (Item, Operation_Events_Table);
+      Digest : constant O.Request_Digest := O.Digest (Request);
+   begin
+      Require_OK (Entity_Tables.Insert
+        (Tx, Item.DB, Item.Schemas (Assessments_Table),
+         (Id => Run_Id, Parent_Id => Natural (Request.Project), Kind => WW ("assessment"), State => WW ("running"),
+          Payload => WW (Assessment_Payload
+            (To_String (Request.Source_Fingerprint), To_String (Request.Policy_Fingerprint), "",
+             Started_At => UTC_Now)),
+          Active => False)), "allocate operation assessment");
+      Require_OK (Entity_Tables.Insert
+        (Tx, Item.DB, Item.Schemas (Events_Table),
+         (Id => Started_Id, Parent_Id => Run_Id, Kind => WW ("started"), State => WW ("running"),
+          Payload => WW ("assessment allocated by its durable caller operation"), Active => True)),
+        "record operation assessment allocation");
+      Require_OK (Entity_Tables.Insert
+        (Tx, Item.DB, Item.Schemas (Operations_Table),
+         (Id => Operation_Id, Parent_Id => Run_Id, Kind => WW (C.Image (C.Key_For (Request))),
+          State => WW (O.Image (Digest)), Payload => WW (C.Encode_Request (Request)), Active => True)),
+        "persist immutable operation request");
+      Require_OK (Entity_Tables.Insert
+        (Tx, Item.DB, Item.Schemas (Operation_Events_Table),
+         (Id => Prepared_Id, Parent_Id => Operation_Id, Kind => WW ("prepared-v1"), State => WW ("prepared"),
+          Payload => WW (C.Prepared_Event (Run_Id, Digest)), Active => True)), "record operation preparation");
+      Trigger_Testing_Fault (Item, Assessment_Start_Commit);
+      Require_OK (Database.Transactions.Commit (Tx), "commit operation and assessment allocation");
+      return (Found => True, Created => True, Request => Request, Digest => Digest, Run_Id => Run_Id, others => <>);
+   end Allocate;
+
+   function Prepare (Item : in out Store; Request : O.Assessment_Request) return Snapshot is
+      Guard : Operation_Guard (Item.Operation_Control'Access);
+      pragma Unreferenced (Guard);
+      Tx : Database.Transactions.Transaction;
+   begin
+      if O.Validate (Request).Code /= O.Valid_Request then raise O.Invalid_Request; end if;
+      if Request.Scope /= O.Registered_Source then
+         raise Storage_Error with "candidate operation preparation requires qualified candidate-scope support";
+      end if;
+      if not Item.Opened then raise Storage_Error with "database is not open"; end if;
+      begin
+         Database.Transactions.Begin_Write (Item.DB, Tx);
+         if Identity (Item, Tx) /= To_String (Request.Database_Identity) then
+            raise Operation_Conflict with "request database identity does not match the authoritative store";
+         end if;
+         declare
+            Existing : constant Snapshot := Find (Item, Tx, C.Image (C.Key_For (Request)));
+         begin
+            if Existing.Found then
+               if Existing.Digest /= O.Digest (Request) then
+                  raise Operation_Conflict with "caller operation identity is already bound to another request";
+               end if;
+               Require_OK (Database.Transactions.Commit (Tx), "complete exact operation replay");
+               return Existing;
+            end if;
+         end;
+         Check_Project (Item, Tx, Request);
+         declare
+            Result : constant Snapshot := Allocate (Item, Tx, Request);
+         begin
+            return Result;
+         end;
+      exception
+         when others =>  --  AQ: audited exception boundary
+            if Database.Transactions.Is_Active (Tx) then Database.Transactions.Rollback (Tx); end if;
+            raise;
+      end;
+   end Prepare;
+
+   function Is_Managed_Run (Item : in out Store; Run_Id : Positive) return Boolean is
+      Guard : Operation_Guard (Item.Operation_Control'Access);
+      pragma Unreferenced (Guard);
+      Tx : Database.Transactions.Transaction;
+      Result : Boolean := False;
+   begin
+      if not Item.Opened then raise Storage_Error with "database is not open"; end if;
+      begin
+         Database.Transactions.Begin_Read (Item.DB, Tx);
+         for Row of Read_Preparations (Item, Tx, Identity (Item, Tx)) loop
+            if Row.Parent_Id = Run_Id then Result := True; end if;
+         end loop;
+         Require_OK (Database.Transactions.Commit (Tx), "complete operation ownership inspection");
+         return Result;
+      exception
+         when others =>  --  AQ: audited exception boundary
+            if Database.Transactions.Is_Active (Tx) then Database.Transactions.Rollback (Tx); end if;
+            raise;
+      end;
+   end Is_Managed_Run;
+end Ada_Quality.Storage.Operations;

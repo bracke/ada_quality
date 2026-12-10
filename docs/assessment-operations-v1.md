@@ -51,3 +51,25 @@ expiry, atomic claims, immutable requests, exact evidence binding and fenced ter
 AUnit checks complete and missing bindings, byte bounds, malformed UTF-8, strict scope/state parsing, all lifecycle
 edges, fence exhaustion, and exact framing. An independent SHA-256 tool verifies the digest of independently decoded
 canonical bytes. These domain checks do not substitute for the persistence, recovery or production qualification gates.
+
+## Durable preparation
+
+`Ada_Quality.Storage.Operations.Prepare` implements the preparation boundary of TASK-12A-02 for registered source.
+It requires the authoritative schema-7 database UUID and an enabled registered project at the exact requested path.
+One transaction commits the immutable request, allocated assessment and initial assessment/operation events. No
+external work runs inside that transaction. `Lookup` resolves the same database/caller identity after restart or a
+lost response; exact replay returns its original run, including after the project is disabled. Different request
+contents conflict before allocation. A missing lookup has `Found=False` and `Run_Id=0`.
+
+The lookup key hashes three eight-byte length frames: `ada-quality-assessment-idempotency-v1`, the database UUID,
+and the caller operation ID. It deliberately excludes the other immutable request fields: their separate request
+digest detects conflicting reuse of the same caller identity. Stored request fields use a complete canonical
+versioned encoding; missing, duplicate, reordered, unknown or invalid fields are compatibility errors.
+
+Preparation currently supports only `prepared`, with fence zero. It provides no execution, lease claim, terminal
+publication, or candidate-source service. Legacy assessment lifecycle calls cannot publish or interrupt these
+allocated runs, and legacy recovery leaves them for their operation executor. A busy handle raises `Operation_Busy`;
+controlled finalization releases its guard if a caller is aborted while waiting for a database transaction. AUnit
+checks atomic commit failure, restart/replay, concurrent callers, task abort, journal corruption, migration rollback,
+disabled projects, legacy ownership boundaries and identity-preserving backup/restore. Cross-database merge refuses
+operation-bearing sources or targets rather than losing their journal or rebinding their database identity.

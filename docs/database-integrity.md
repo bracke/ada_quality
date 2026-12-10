@@ -1,7 +1,7 @@
 # Database integrity
 
-The store uses the sibling `database` crate and exactly eight catalog tables. `Entity` has explicit row conversion,
-key extraction, and typed database values. Schema metadata is version `6`; an absent database can be created, while
+The store uses the sibling `database` crate and exactly ten catalog tables. `Entity` has explicit row conversion,
+key extraction, and typed database values. Schema metadata is version `7`; an absent database can be created, while
 missing or incompatible existing storage fails the integrity path.
 
 Transaction boundaries:
@@ -40,6 +40,8 @@ Assessments whose structure prevents a toolchain query publish the explicit sing
 `toolchain-unavailable`; they never fall back to an empty or structurally invalid fingerprint.
 
 Opening version 1 atomically converts legacy assessment fingerprint payloads; later legacy versions preserve their
-rows or apply their documented migrations. Versions 1 through 5 advance metadata to version 6 and receive one durable
-database UUID in the same migration transaction. Migration failure leaves the prior version intact for retry.
+rows or apply their documented migrations. Versions 1 through 5 receive one durable database UUID; version 6 retains
+its existing UUID. All advance metadata and register the operation tables in the same schema-7 transaction.
+Migration failure leaves the prior version and table inventory intact for retry. Integrity and read-only reporting
+reject missing, duplicate, inconsistent or unknown operation records, including substituted source/request bindings.
 Silently rewriting an unknown version or malformed current identity is forbidden.

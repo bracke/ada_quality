@@ -115,6 +115,9 @@ function Publish (Item : in out Store; Value : Assessment) return Positive is
          "insert event");
    end Publish_Children;
 begin
+   if Value.Id /= 0 and then Ada_Quality.Storage.Operations.Is_Managed_Run (Item, Positive (Value.Id)) then
+      raise Storage_Error with "operation-owned assessments require fenced operation publication";
+   end if;
    if not Is_Publishable (Value) then
       raise Storage_Error with "assessment is not a complete valid terminal result set";
    end if;

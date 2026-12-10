@@ -46,35 +46,38 @@ package body Ada_Quality.Storage is
 
    procedure Register_Schemas (Item : in out Store) is
       Status : Database.Status.Result;
+      Tx : Database.Transactions.Transaction;
    begin
+      Database.Transactions.Begin_Write (Item.DB, Tx);
       for J in Item.Schemas'Range loop
          Item.Schemas (J) := New_Schema (Table_Name (J));
-         Status := Entity_Tables.Register (Item.DB, Item.Schemas (J));
+         Status := Entity_Tables.Register (Tx, Item.DB, Item.Schemas (J));
          Require_OK (Status, "register " & Decode (Table_Name (J)));
       end loop;
 
-      declare
-         Tx : Database.Transactions.Transaction;
-      begin
-         Database.Transactions.Begin_Write (Item.DB, Tx);
-         Status := Entity_Tables.Insert
+      Status := Entity_Tables.Insert
            (Tx, Item.DB, Item.Schemas (Metadata_Table),
             (Id => 1, Parent_Id => 0, Kind => WW ("schema_version"),
              State => WW ("database_id=" & New_Database_Identity),
              Payload => WW (Current_Schema_Version), Active => True));
-         if not Database.Status.Is_Ok (Status) then
-            Database.Transactions.Rollback (Tx);
-            Require_OK (Status, "write schema metadata");
-         end if;
-         Trigger_Testing_Fault (Item, Schema_Creation_Commit);
-         Require_OK (Database.Transactions.Commit (Tx), "commit schema metadata");
-      end;
+      if not Database.Status.Is_Ok (Status) then
+         Database.Transactions.Rollback (Tx);
+         Require_OK (Status, "write schema metadata");
+      end if;
+      Trigger_Testing_Fault (Item, Schema_Creation_Commit);
+      Require_OK (Database.Transactions.Commit (Tx), "commit schema metadata");
+   exception
+      when others =>  --  AQ: audited exception boundary
+         if Database.Transactions.Is_Active (Tx) then Database.Transactions.Rollback (Tx); end if;
+         raise;
    end Register_Schemas;
 
-   procedure Load_Schemas (Item : in out Store) is
+   procedure Load_Schemas
+     (Item : in out Store; First : Positive := 1; Last : Positive := Legacy_Table_Count)
+   is
       Status : Database.Status.Result;
    begin
-      for J in Item.Schemas'Range loop
+      for J in First .. Last loop
          Status := Database.Catalog.Find_By_Name
            (Database.Catalog_State_Key (Item.DB), Table_Name (J), Item.Schemas (J));
          Require_OK (Status, "load " & Decode (Table_Name (J)));
@@ -286,6 +289,28 @@ package body Ada_Quality.Storage is
       end loop;
    end Migrate_Finding_Identities;
 
+   procedure Check_Migration_Inventory
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction; Legacy : Boolean)
+   is
+      Count : constant Natural := Database.Catalog.Table_Count (Database.Catalog_State_Key (Item.DB));
+      Cursor : Entity_Tables.Cursor;
+   begin
+      if Legacy and then Count = Legacy_Table_Count then return; end if;
+      if Count /= Logical_Table_Count then
+         raise Storage_Error with "unsupported logical table inventory";
+      end if;
+      Load_Schemas (Item, Operations_Table, Logical_Table_Count);
+      if Legacy then
+         for J in Operations_Table .. Logical_Table_Count loop
+            Require_OK (Entity_Tables.Scan (Tx, Item.DB, Item.Schemas (J),
+                        Database.Predicates.True_Predicate, Cursor), "check legacy operation tables");
+            if Entity_Tables.Has_Element (Cursor) then
+               raise Storage_Error with "operation data is incompatible with legacy schema metadata";
+            end if;
+         end loop;
+      end if;
+   end Check_Migration_Inventory;
+
    procedure Migrate (Item : in out Store) is
       Tx     : Database.Transactions.Transaction;
       Row    : Entity;
@@ -299,24 +324,31 @@ package body Ada_Quality.Storage is
             Database.Transactions.Rollback (Tx);
             raise Storage_Error with "current schema metadata is malformed";
          end if;
+         Check_Migration_Inventory (Item, Tx, Legacy => False);
          Require_OK (Database.Transactions.Commit (Tx), "complete schema version check");
-      elsif S (Row.Payload) in "1" | "2" | "3" | "4" | "5" then
-         if S (Row.State) /= "active" then
+      elsif S (Row.Payload) in "1" | "2" | "3" | "4" | "5" | "6" then
+         if not Metadata_Row_Is_Valid (Row) then
             Database.Transactions.Rollback (Tx);
             raise Storage_Error with "legacy schema metadata is malformed";
          end if;
+         Check_Migration_Inventory (Item, Tx, Legacy => True);
          if S (Row.Payload) = "1" then
             Migrate_Legacy_Assessments (Item, Tx);
          end if;
          --  Early schema-3 databases predate explicit measurement semantic versions. Bare canonical value kinds
          --  denote the original indicator and method contracts (v1/v1) and are normalized atomically here.
-         Migrate_Measurement_Semantics (Item, Tx);
-         --  Early lossless findings used delimiter-based identities. Their structured payload is authoritative and
-         --  allows an unambiguous conversion to the length-framed version-2 identity.
-         Migrate_Finding_Identities (Item, Tx);
-         --  Version 5 changes only the project payload, preserving the canonical path and adding an empty tag set.
-         Migrate_Project_Tags (Item, Tx);
-         Row.State := WW ("database_id=" & New_Database_Identity);
+         if S (Row.Payload) /= "6" then
+            Migrate_Measurement_Semantics (Item, Tx);
+            --  Structured findings retain their exact authoritative identities.
+            Migrate_Finding_Identities (Item, Tx);
+            --  Preserve registered paths while introducing the legacy empty tag set.
+            Migrate_Project_Tags (Item, Tx);
+            Row.State := WW ("database_id=" & New_Database_Identity);
+         end if;
+         for J in Operations_Table .. Logical_Table_Count loop
+            Item.Schemas (J) := New_Schema (Table_Name (J));
+            Require_OK (Entity_Tables.Register (Tx, Item.DB, Item.Schemas (J)), "migrate operation schema");
+         end loop;
          Row.Payload := WW (Current_Schema_Version);
          Status := Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Metadata_Table), Row);
          Require_OK (Status, "migrate schema metadata to the current version");
@@ -445,7 +477,7 @@ package body Ada_Quality.Storage is
       Status := Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Metadata_Table), 1, Row);
       Require_OK (Status, "read schema version for migration fixture");
       Row.Payload := WW (Ada.Strings.Fixed.Trim (Positive'Image (Version), Ada.Strings.Both));
-      if Version < Ada_Quality.Persistence.Current_Schema_Version then
+      if Version in 1 .. 5 then
          Row.State := WW ("active");
       end if;
       Status := Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Metadata_Table), Row);

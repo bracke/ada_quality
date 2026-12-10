@@ -45,6 +45,19 @@ separate (Ada_Quality.Storage.Transfer)
       First_Planned_Run : constant Positive := Next_Run;
       Tx : Database.Transactions.Transaction;
 
+      procedure Check_Target_Operations is
+         Read : Database.Transactions.Transaction;
+         Cursor : Entity_Tables.Cursor;
+      begin
+         Database.Transactions.Begin_Read (Item.DB, Read);
+         Require_OK (Entity_Tables.Scan (Read, Item.DB, Item.Schemas (Operations_Table),
+                     Database.Predicates.True_Predicate, Cursor), "inspect merge target operations");
+         if Entity_Tables.Has_Element (Cursor) then
+            raise Storage_Error with "operation-bearing databases require an identity-preserving snapshot restore";
+         end if;
+         Require_OK (Database.Transactions.Commit (Read), "complete merge target operation check");
+      end Check_Target_Operations;
+
       function Planned_Evidence_Matches
         (Run_Id : Positive; Value : Assessment) return Boolean
       is
@@ -424,6 +437,9 @@ separate (Ada_Quality.Storage.Transfer)
                Import (Source, To_String (Source_Path));
                Ada_Quality.Reporting.Open (Session, To_String (Source_Path));
          end;
+         if Ada_Quality.Reporting.Has_Operations (Session) then
+            raise Storage_Error with "operation-bearing databases require an identity-preserving snapshot restore";
+         end if;
          Plan_Projects;
          Plan_Runs;
          Plan_Aliases;
@@ -515,6 +531,7 @@ separate (Ada_Quality.Storage.Transfer)
       if Sources.Is_Empty then
          raise Storage_Error with "database merge requires at least one source";
       end if;
+      Check_Target_Operations;
       Ada_Quality.Temporary_Directories.Create (Temp, "ada-quality-merge");
       for Event of Ada_Quality.Storage.Assessments.Events (Item) loop
          if To_String (Event.Kind) = "alias" then

@@ -20,6 +20,7 @@ with Project_Tools.Files;
 with Terminal_Styles;
 with Ada_Quality.Execution;
 with Ada_Quality.Artifact_Signing;
+with Ada_Quality.Assessment_Operations.Testing;
 with Ada_Quality.Bounded_Files;
 with Ada_Quality.CI_Formats;
 with Ada_Quality.Evaluation;
@@ -51,6 +52,7 @@ with Ada_Quality.Storage.Assessments;
 with Ada_Quality.Storage.Integrity;
 with Ada_Quality.Storage.Registry;
 with Ada_Quality.Storage.Testing;
+with Ada_Quality.Storage.Operations.Testing;
 with Ada_Quality.Storage.Transfer;
 with Ada_Quality.Types;
 with Ada_Quality.Tools;
@@ -107,7 +109,8 @@ package body Ada_Quality_Test_Suite is
    end Assert_JSON_Contract;
 
    type Test_Kind is
-     (Registry_Test, Coverage_Test, Assessment_Operations_Test, Status_Test, Policy_Test, JSON_Test,
+     (Registry_Test, Coverage_Test, Assessment_Operations_Test, Operation_Records_Test, Operation_Persistence_Test,
+      Status_Test, Policy_Test, JSON_Test,
       JSON_Administrative_Test, JSON_Schema_Test,
       Storage_Test, Storage_Transfer_Test, Storage_Merge_Test, Execution_Test,
       Applicability_Test, Source_Analysis_Test, Integrity_Test, Symlink_Test,
@@ -153,6 +156,8 @@ package body Ada_Quality_Test_Suite is
      [Registry_Test => Run_Registry_Test'Access,
       Coverage_Test => Run_Coverage_Test'Access,
       Assessment_Operations_Test => Run_Assessment_Operations_Test'Access,
+      Operation_Records_Test => Ada_Quality.Assessment_Operations.Testing.Check_Request_Persistence'Access,
+      Operation_Persistence_Test => Ada_Quality.Storage.Operations.Testing.Check_Durable_Preparation'Access,
       Status_Test => Run_Status_Test'Access,
       Policy_Test => Run_Policy_Test'Access,
       JSON_Test => Run_JSON_Test'Access,

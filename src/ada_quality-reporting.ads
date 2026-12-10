@@ -29,7 +29,7 @@ package Ada_Quality.Reporting is
    Limit_Error     : exception;
    --  Raised when the snapshot exceeds a configured resource limit.
 
-   Supported_Schema : constant Positive := 6;
+   Supported_Schema : constant Positive := 7;
    --  The only logical schema version a reporting session accepts.
 
    type Load_Limits is record
@@ -224,6 +224,11 @@ package Ada_Quality.Reporting is
    --  Test whether a snapshot is loaded.
    --  @param Item Session.
    --  @return True after a successful Open.
+
+   function Has_Operations (Item : Session) return Boolean;
+   --  Inspect whether an identity-preserving operation journal belongs to this snapshot.
+   --  @param Item Open validated reporting session.
+   --  @return True when operation bindings exist; projecting such a database into another identity is unsupported.
 
    function Projects (Item : Session; Include_Removed : Boolean := False) return Project_Vectors.Vector;
    --  Return registry entries in ascending identity order.
@@ -460,6 +465,7 @@ private
 
    type Session is new Ada.Finalization.Limited_Controlled with record
       Opened     : Boolean := False;
+      Operation_Records_Present : Boolean := False;
       Version    : Positive := Supported_Schema;
       Database_Id : UString;
       Identity   : UString;

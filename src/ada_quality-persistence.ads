@@ -13,8 +13,8 @@ private package Ada_Quality.Persistence is
    --  Private persisted entity layout and payload codecs shared by storage and read-only reporting.
    use Ada.Strings.Wide_Wide_Unbounded;
 
-   Logical_Table_Count     : constant := 8;
-   --  Number of logical tables in every supported schema.
+   Logical_Table_Count     : constant := 10;
+   --  Number of logical tables in the current writable schema.
    Projects_Table          : constant Positive := 1;
    --  Project registry table index.
    Assessments_Table       : constant Positive := 2;
@@ -31,9 +31,15 @@ private package Ada_Quality.Persistence is
    --  Assessment lifecycle event table index.
    Metadata_Table          : constant Positive := 8;
    --  Schema metadata table index.
+   Legacy_Table_Count      : constant Positive := 8;
+   --  Required table count for logical schemas 1 through 6.
+   Operations_Table        : constant Positive := 9;
+   --  Immutable assessment-operation request bindings.
+   Operation_Events_Table  : constant Positive := 10;
+   --  Append-only assessment-operation ownership and lifecycle events.
 
-   Current_Schema_Version : constant Positive := 6;
-   --  Logical schema version written by this implementation. Version 6 adds a durable database identity.
+   Current_Schema_Version : constant Positive := 7;
+   --  Logical schema version. Version 7 adds operation bindings and their append-only event table atomically.
 
    Lossless_Evidence_Format : constant String := "3";
    --  Run payload marker for escaped key-value result and finding payloads.

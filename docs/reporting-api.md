@@ -10,8 +10,9 @@ JSON. It gives consumers a strongly typed, snapshot-consistent view without expo
 1. rejects an empty path, a missing path, and anything that is not a regular file, and never creates a file;
 2. opens the database with `Database.Open_Read_Only`: `O_RDONLY`, a nonblocking shared process lock, no recovery,
    no migration, and no writes;
-3. requires exactly the eight logical tables and exactly one fully canonical schema-version metadata row;
-4. reads projects, runs, results, measurements, findings, executions, and events inside one read transaction, enforcing
+3. requires exactly the ten schema-7 logical tables and exactly one fully canonical schema-version metadata row;
+4. reads projects, runs, results, measurements, findings, executions, assessment operations, and both event journals
+   inside one read transaction, enforcing
    `Load_Limits`; per-table limits are supplemented by aggregate row and UTF-8 text budgets;
 5. decodes each terminal assessment for validation, retains one canonical raw snapshot, and validates each result set and lifecycle-event sequence;
 6. commits the transaction and closes the database before returning.
@@ -30,6 +31,7 @@ Every later query is a pure function of that in-memory snapshot. Failures raise 
 | `Read_Assessment` | A completed assessment with exactly 33 results in registry order, typed measurements and findings, and typed executions. |
 | `Supported_Schema_Version` | The validated schema version. |
 | `Database_Identity` | Canonical durable UUID from the validated metadata row. |
+| `Has_Operations` | Whether the validated snapshot contains caller-owned assessment operations. |
 | `Snapshot_Identity` | FNV-1a digest of versioned, length-framed fields from every loaded row. |
 | `History_Items`, `Read_History_Evidence`, `All_Measurements` | Rows in the shapes `Ada_Quality.History` consumes. |
 | `Results`, `Measurements`, `Findings`, `Events` | Indexed validated detail rows for one run. |

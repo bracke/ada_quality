@@ -405,8 +405,8 @@ begin
    if not Item.Opened or else not Database.Is_Open (Item.DB) then
       raise Storage_Error with "database is not open";
    end if;
-   if Database.Catalog.Table_Count (Database.Catalog_State_Key (Item.DB)) /= 8 then
-      raise Storage_Error with "database must contain exactly eight logical tables";
+   if Database.Catalog.Table_Count (Database.Catalog_State_Key (Item.DB)) /= Logical_Table_Count then
+      raise Storage_Error with "database has an unsupported logical table inventory";
    end if;
    Database.Transactions.Begin_Read (Item.DB, Tx);
    Load_All_Rows;
@@ -416,6 +416,9 @@ begin
    Validate_Runs;
    Validate_Results_And_Measurements;
    Validate_Other_Details;
+   Ada_Quality.Operation_Records.Validate_Preparations
+     (Rows (Operations_Table), Rows (Operation_Events_Table), Rows (Assessments_Table),
+      Ada_Quality.Persistence.Database_Identity (Rows (Metadata_Table).First_Element));
    Require_OK (Database.Transactions.Commit (Tx), "database integrity read");
 exception
    when Storage_Error =>

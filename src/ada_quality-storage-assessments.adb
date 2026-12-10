@@ -1,6 +1,7 @@
 with Ada.Strings.Unbounded;
 with Ada_Quality.Persistence;
 with Ada_Quality.Storage.Registry;
+with Ada_Quality.Storage.Operations;
 with Database.Predicates;
 with Database.Status;
 with Database.Transactions;
@@ -125,11 +126,15 @@ package body Ada_Quality.Storage.Assessments is
    procedure Interrupt
      (Item : in out Store; Run_Id : Positive; Reason : String)
    is
-      Event_Id : constant Positive := Next_Id (Item, Events_Table);
+      Event_Id : Positive := 1;
       Tx       : Database.Transactions.Transaction;
       Row      : Entity;
       Status   : Database.Status.Result;
    begin
+      if Ada_Quality.Storage.Operations.Is_Managed_Run (Item, Run_Id) then
+         raise Storage_Error with "operation-owned assessments require fenced operation interruption";
+      end if;
+      Event_Id := Next_Id (Item, Events_Table);
       Database.Transactions.Begin_Write (Item.DB, Tx);
       Status := Entity_Tables.Find
         (Tx, Item.DB, Item.Schemas (Assessments_Table), Run_Id, Row);
@@ -168,7 +173,9 @@ package body Ada_Quality.Storage.Assessments is
    begin
       Count := 0;
       for Run of Runs loop
-         if To_String (Run.Status) = "running" then
+         if To_String (Run.Status) = "running"
+           and then not Ada_Quality.Storage.Operations.Is_Managed_Run (Item, Run.Id)
+         then
             declare
                Event_Id : constant Positive := Next_Id (Item, Events_Table);
             begin

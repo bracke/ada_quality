@@ -7,6 +7,7 @@ with Ada.Strings.Wide_Wide_Unbounded;
 with Ada_Quality.Finding_Identity;
 with Ada_Quality.Indicators;
 with Ada_Quality.Persistence;
+with Ada_Quality.Operation_Records;
 with Database;
 with Database.Catalog;
 with Database.Predicates;
@@ -193,7 +194,7 @@ package body Ada_Quality.Reporting is
             Raise_Open_Failure (Database.Last_Result (DB), Path);
          end if;
          if Database.Catalog.Table_Count (Database.Catalog_State_Key (DB)) /= Logical_Table_Count then
-            raise Schema_Error with "database must contain exactly eight logical tables: " & Path;
+            raise Schema_Error with "database has an unsupported logical table inventory: " & Path;
          end if;
          for Table in Schemas'Range loop
             Status := Database.Catalog.Find_By_Name
@@ -263,6 +264,16 @@ package body Ada_Quality.Reporting is
          Scan (Findings_Table, Limits.Max_Findings, "findings");
          Scan (Executions_Table, Limits.Max_Executions, "tool executions");
          Scan (Events_Table, Limits.Max_Events, "assessment events");
+         Scan (Operations_Table, Limits.Max_Runs, "assessment operations");
+         Scan (Operation_Events_Table, Limits.Max_Events, "assessment operation events");
+         begin
+            Ada_Quality.Operation_Records.Validate_Preparations
+              (Rows (Operations_Table), Rows (Operation_Events_Table), Rows (Assessments_Table),
+               Ada_Quality.Persistence.Database_Identity (Rows (Metadata_Table).First_Element));
+         exception
+            when Ada_Quality.Operation_Records.Invalid_Persisted_Operation =>
+               raise Integrity_Error with "assessment operation journal is invalid: " & Path;
+         end;
       end Load_Rows;
    begin
       Version := Supported_Schema;
@@ -314,6 +325,7 @@ package body Ada_Quality.Reporting is
          raise Reporting_Error with "database path is not a regular file: " & Path;
       end if;
       Read_Tables (Path, Limits, Item.Version, Item.Stats, Rows);
+      Item.Operation_Records_Present := not Rows (Operations_Table).Is_Empty;
       Decode_Snapshot (Item, Rows);
       Item.Opened := True;
       Validate_Snapshot (Item);
@@ -330,6 +342,7 @@ package body Ada_Quality.Reporting is
    procedure Close (Item : in out Session) is
    begin
       Item.Opened := False;
+      Item.Operation_Records_Present := False;
       Item.Version := Supported_Schema;
       Item.Database_Id := Null_Unbounded_String;
       Item.Identity := Null_Unbounded_String;
@@ -357,6 +370,12 @@ package body Ada_Quality.Reporting is
          raise Reporting_Error with "reporting session is not open";
       end if;
    end Require_Open;
+
+   function Has_Operations (Item : Session) return Boolean is
+   begin
+      Require_Open (Item);
+      return Item.Operation_Records_Present;
+   end Has_Operations;
 
    --  Queries
 

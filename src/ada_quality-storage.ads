@@ -7,6 +7,8 @@ with Ada_Quality.Types;
 with Database;
 with Database.Schema;
 with Database.Status;
+with GNAT.Semaphores;
+with System;
 
 --  Transactional project registry and immutable assessment persistence.
 package Ada_Quality.Storage is
@@ -127,8 +129,8 @@ private
    --  @param Run_Id Published run to damage.
    --  @param Kind Damage to apply.
 
-   type Schema_Array is array (Positive range 1 .. 8) of Database.Schema.Table_Schema;
-   type Identifier_Array is array (Positive range 1 .. 8) of Positive;
+   type Schema_Array is array (Positive range 1 .. 10) of Database.Schema.Table_Schema;
+   type Identifier_Array is array (Positive range 1 .. 10) of Positive;
 
    type Store is new Ada.Finalization.Limited_Controlled with record
       DB      : Database.Handle;
@@ -137,6 +139,8 @@ private
       Opened  : Boolean := False;
       Next_Testing_Fault : Testing_Fault_Point := No_Testing_Fault;
       Legacy_Testing_Evidence : Boolean := False;
+      Operation_Control : aliased GNAT.Semaphores.Binary_Semaphore
+        (Initially_Available => True, Ceiling => System.Priority'Last);
    end record;
 
    overriding procedure Finalize (Item : in out Store);

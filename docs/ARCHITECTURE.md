@@ -60,9 +60,10 @@ bound to one descriptor before hashing, including backup manifests opened relati
 Private seeds are decoded directly from a bounded mutable buffer, which is wiped together with every encoded scratch
 buffer. Other whole-file project metadata uses the shared bounded reader rather than unchecked raw-file allocation.
 
-`Storage.Integrity.Check` scans all eight logical tables once in one read transaction, applies aggregate row and text limits,
+`Storage.Integrity.Check` scans all ten logical tables once in one read transaction, applies aggregate row and text limits,
 and builds ordered ownership indexes before validating schema metadata, lifecycle topology, terminal cardinality,
-typed measurements, findings, executions, and events. Reporting snapshots apply per-table plus aggregate row and text
+typed measurements, findings, executions, events, and immutable operation/request/run bindings.
+Reporting snapshots apply per-table plus aggregate row and text
 limits, index projects and per-project run positions while decoding, and independently validate all terminal
 assessments before exposing typed evidence. Visitors stream projects and histories from those indexes without building
 intermediate vectors. Archive rendering walks details per run and streams bounded JSON without constructing an
