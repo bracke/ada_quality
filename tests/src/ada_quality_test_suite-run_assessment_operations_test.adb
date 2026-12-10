@@ -88,6 +88,23 @@ procedure Run_Assessment_Operations_Test is
             Assert (O.Digest (Value) /= Base_Digest, "every immutable binding changes the request digest");
          end;
       end loop;
+      declare
+         Value : O.Assessment_Request := Base;
+         Exact : constant String := Ada_Quality.Policy.Fingerprint (Ada_Quality.Policy.Default);
+      begin
+         Value.Policy_Fingerprint := To_Unbounded_String (Exact);
+         Assert (O.Validate (Value).Code = O.Valid_Request, "preserve the actual owner's decimal policy image");
+         declare
+            Original : constant O.Request_Digest := O.Digest (Value);
+         begin
+            Value.Policy_Fingerprint := To_Unbounded_String (Ada.Strings.Fixed.Trim (Exact, Ada.Strings.Both));
+            Assert (O.Digest (Value) /= Original, "trimming an owner policy identity must change the request digest");
+         end;
+         Value.Policy_Fingerprint := To_Unbounded_String (" 01");
+         Expect_Invalid (Value, O.Invalid_Identity, O.Policy_Field);
+         Value.Policy_Fingerprint := To_Unbounded_String (" 18446744073709551616");
+         Expect_Invalid (Value, O.Invalid_Identity, O.Policy_Field);
+      end;
    end Check_Bindings;
 
    procedure Check_Project_Bindings is

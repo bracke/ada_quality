@@ -18,6 +18,10 @@ package Ada_Quality.Assessment_Operations is
 
    type Operation_Id is private;
    --  Immutable caller identity; its default value is absent.
+   type Worker_Id is private;
+   --  Lease-holder identity, distinct from the caller-owned operation identity.
+   type Lease_Instant is new Interfaces.Unsigned_64;
+   --  UTC milliseconds since the Unix epoch; zero denotes no leased instant.
    type Request_Digest is private;
    --  SHA-256 of the canonical, length-framed request; its default value is absent.
    type Manifest_Digest is private;
@@ -26,6 +30,20 @@ package Ada_Quality.Assessment_Operations is
    --  Registered project identity; zero denotes missing input.
    type Fencing_Token is new Interfaces.Unsigned_64;
    --  Monotonically increasing ownership generation; zero never owns an operation.
+
+   function Parse_Worker_Id (Text : String; Value : out Worker_Id) return Boolean;
+   --  Parse a bounded worker identity with the same spelling rules as caller identities.
+   --  @param Text Exact worker spelling.
+   --  @param Value Present identity, or absent on failure.
+   --  @return Whether Text is a supported worker identity.
+   function Is_Present (Value : Worker_Id) return Boolean;
+   --  Test whether a worker identity is present.
+   --  @param Value Worker identity.
+   --  @return Whether it has a spelling.
+   function Image (Value : Worker_Id) return String;
+   --  Encode a present worker identity; absence raises Invalid_Request.
+   --  @param Value Present worker.
+   --  @return Exact original spelling.
 
    function Parse_Operation_Id (Text : String; Value : out Operation_Id) return Boolean;
    --  Parse an exact ASCII caller token without case folding or trimming.
@@ -209,6 +227,9 @@ package Ada_Quality.Assessment_Operations is
 
 private
    type Operation_Id is record
+      Text : Ada.Strings.Unbounded.Unbounded_String;
+   end record;
+   type Worker_Id is record
       Text : Ada.Strings.Unbounded.Unbounded_String;
    end record;
    type Digest_Value is record

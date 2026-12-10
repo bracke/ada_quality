@@ -2,7 +2,6 @@ with Ada.Directories;
 with Ada.Containers.Vectors;
 with Ada.Characters.Latin_1;
 with Ada.Strings.Fixed;
-with Project_Tools.Files;
 with Project_Tools.Links;
 with Ada_Quality.Project_Inventory;
 with Ada_Quality.Bounded_Files;
@@ -17,7 +16,9 @@ package body Ada_Quality.Workspaces is
    package Path_Vectors is new Ada.Containers.Vectors
      (Index_Type => Positive, Element_Type => Ada.Strings.Unbounded.Unbounded_String);
 
-   procedure Prepare (Item : in out Workspace; Source : String; Identity : String) is
+   procedure Traverse
+     (Item : in out Workspace; Source : String; Identity : String;
+      Copy_Sources : Boolean; Sources : out Path_Vectors.Vector) is
       Canonical_Source : constant String := Ada.Directories.Full_Name (Source);
       Seen : Path_Vectors.Vector;
       Copied_Files : Natural := 0;
@@ -505,6 +506,7 @@ package body Ada_Quality.Workspaces is
             end if;
          end Process_Line;
       begin
+         if not Copy_Sources then Account_File (Manifest); end if;
          if Data'Length > 0 then
             declare
                Start : Positive := Data'First;
@@ -538,13 +540,16 @@ package body Ada_Quality.Workspaces is
          Lockfile   : constant String := Project_Tools.Files.Join (Canonical, "alire/alire.lock");
       begin
          if Seen_Before (Canonical) then
-            if not Project_Tools.Files.Exists (Copy_Into) then
+            if Copy_Sources and then not Project_Tools.Files.Exists (Copy_Into) then
                Copy_Tree (Copy_From, Copy_Into, 1);
             end if;
             return;
          end if;
+         if Natural (Seen.Length) >= Ada_Quality.Resource_Limits.Maximum_Project_Files then
+            raise Workspace_Error with "local pin graph exceeds maximum crate count";
+         end if;
          Seen.Append (To_Unbounded_String (Canonical));
-         if not Project_Tools.Files.Exists (Copy_Into) then
+         if Copy_Sources and then not Project_Tools.Files.Exists (Copy_Into) then
             Copy_Tree (Copy_From, Copy_Into, 1);
          end if;
          if Project_Tools.Files.File_Exists (Manifest) then
@@ -556,6 +561,9 @@ package body Ada_Quality.Workspaces is
       end Copy_Crate;
    begin
       Cleanup (Item);
+      if Project_Tools.Links.Is_Link (Source) then
+         raise Workspace_Error with "symbolic project root rejected during dependency traversal";
+      end if;
       Ada_Quality.Temporary_Directories.Create (Item.Scratch, "ada-quality-stage-" & Identity);
       declare
          Target : constant String := Ada_Quality.Temporary_Directories.Child
@@ -563,13 +571,33 @@ package body Ada_Quality.Workspaces is
       begin
          Copy_Crate (Canonical_Source, Target, 1);
          Item.Root := To_Unbounded_String (Target);
+         Sources := Seen;
       end;
    exception
       when others =>  --  AQ: audited exception boundary
          Ada_Quality.Temporary_Directories.Cleanup (Item.Scratch);
          Item.Root := Null_Unbounded_String;
          raise;
+   end Traverse;
+
+   procedure Prepare (Item : in out Workspace; Source : String; Identity : String) is
+      Sources : Path_Vectors.Vector;
+   begin
+      Traverse (Item, Source, Identity, True, Sources);
    end Prepare;
+
+   function Source_Closure (Source : String) return Project_Tools.Files.Path_List is
+      Item : Workspace;
+      Sources : Path_Vectors.Vector;
+   begin
+      Traverse (Item, Source, "dependency-inspection", False, Sources);
+      declare
+         Result : Project_Tools.Files.Path_List (1 .. Natural (Sources.Length));
+      begin
+         for Index in Result'Range loop Result (Index) := Sources (Index); end loop;
+         return Result;
+      end;
+   end Source_Closure;
 
    procedure Cleanup (Item : in out Workspace) is
    begin

@@ -5,6 +5,7 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 with AUnit.Assertions;
 with Ada_Quality.Persistence;
+with Ada_Quality.Operation_Journal;
 with Ada_Quality.Reporting;
 with Ada_Quality.Storage.Assessments;
 with Ada_Quality.Storage.Integrity;
@@ -14,6 +15,7 @@ with Ada_Quality.Storage.Transfer;
 with Ada_Quality.Temporary_Directories;
 with Database;
 with Database.Catalog;
+with Database.Predicates;
 with Database.Transactions;
 with Project_Tools.Files;
 
@@ -33,6 +35,9 @@ package body Ada_Quality.Storage.Operations.Testing is
    package D renames Ada.Directories;
    package T renames Ada_Quality.Temporary_Directories;
    LF : constant Character := ASCII.LF;
+
+   procedure Check_Durable_Leases (Item : in out S.Store; Request : O.Assessment_Request; Path : String) is separate;
+   procedure Check_Preparation_Migration (Item : in out S.Store; Path : String) is separate;
 
    procedure Check_Durable_Preparation is
       Temp : T.Temporary_Directory;
@@ -479,7 +484,7 @@ package body Ada_Quality.Storage.Operations.Testing is
          Assert (Refused and then not S.Is_Open (Legacy_Store), "migration did not stop at the injected commit fault");
          Verify_Rollback;
          S.Open (Legacy_Store, Legacy_Path, Create_If_Missing => False);
-         Assert (I.Schema_Version (Legacy_Store) = 7 and then Database_Identity (Legacy_Store) = Legacy_Id,
+         Assert (I.Schema_Version (Legacy_Store) = 8 and then Database_Identity (Legacy_Store) = Legacy_Id,
                  "migration retry changed the authoritative database identity");
          Assert (A.History (Legacy_Store).Length = 1 and then A.History (Legacy_Store).First_Element.Id = 91,
                  "migration retry changed historical run identity");
@@ -513,6 +518,8 @@ package body Ada_Quality.Storage.Operations.Testing is
       Check_Request_Boundaries;
       Check_Transfer_Guards;
       Check_Migration_Rollback;
+      Check_Preparation_Migration (Item, To_String (Path));
+      Check_Durable_Leases (Item, Request_For ("qm:durable:leases"), To_String (Path));
       S.Close (Item);
       declare
          Session : Ada_Quality.Reporting.Session;

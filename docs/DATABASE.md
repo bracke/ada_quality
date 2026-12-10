@@ -1,7 +1,7 @@
 # Database
 
-The persistent store uses the sibling Ada `database` crate. Schema version 7 contains exactly ten logical typed
-tables and has explicit atomic migrations from versions 1 through 6:
+The persistent store uses the sibling Ada `database` crate. Schema version 8 contains exactly ten logical typed
+tables and has explicit atomic migrations from versions 1 through 7:
 
 1. `projects`
 2. `assessment_runs`

@@ -1,6 +1,7 @@
 with Ada.Strings.Unbounded;
 with Ada_Quality.Persistence;
 with Ada_Quality.Storage.Registry;
+with Ada_Quality.Storage.Assessment_Publication;
 with Ada_Quality.Storage.Operations;
 with Database.Predicates;
 with Database.Status;

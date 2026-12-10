@@ -1,12 +1,18 @@
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
 with Ada.Finalization;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 with Ada_Quality.Operation_Records;
+with Ada_Quality.Operation_Journal;
+with Ada_Quality.Operation_Validation;
 with Ada_Quality.Persistence;
 with Ada_Quality.Resource_Limits;
+with Ada_Quality.Storage.Assessment_Publication;
 with Database.Predicates;
 with Database.Transactions;
 with GNAT.Semaphores;
+with Interfaces.C;
 
 package body Ada_Quality.Storage.Operations is
    use Ada.Strings.Unbounded;
@@ -14,7 +20,20 @@ package body Ada_Quality.Storage.Operations is
    use type O.Validation_Code;
    use type O.Assessment_Scope;
    use type O.Request_Digest;
+   use type O.Operation_State;
+   use type O.Fencing_Token;
+   use type O.Lease_Instant;
+   use type O.Worker_Id;
+   use type Types.Assessment_Status;
    package C renames Ada_Quality.Operation_Records;
+   package J renames Ada_Quality.Operation_Journal;
+   package V renames Ada_Quality.Operation_Validation;
+
+   type Mutation is (Acquire, Extend, Restart, Relinquish, Cancel_Work, Fail_Work, Publish_Work);
+   function Change
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id; Fence : O.Fencing_Token;
+      Action : Mutation; Seconds : Lease_Seconds := 60; Reason : String := "";
+      Value : Types.Assessment := (others => <>)) return Snapshot;
 
    type Operation_Guard (Control : not null access GNAT.Semaphores.Binary_Semaphore) is
      new Ada.Finalization.Limited_Controlled with record
@@ -79,6 +98,7 @@ package body Ada_Quality.Storage.Operations is
    is
       Result : Snapshot;
       Run : Entity;
+      Head : J.Head;
    begin
       if not Row.Active or else Row.Parent_Id = 0 or else not C.Decode_Request (S (Row.Payload), Result.Request) then
          raise Storage_Error with "invalid immutable assessment operation";
@@ -89,13 +109,19 @@ package body Ada_Quality.Storage.Operations is
       end if;
       Require_OK (Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Assessments_Table), Row.Parent_Id, Run),
                   "read operation assessment allocation");
-      if Run.Parent_Id /= Natural (Result.Request.Project) or else S (Run.State) /= "running"
-        or else Run.Active or else S (Run.Kind) /= "assessment"
+      if Run.Parent_Id /= Natural (Result.Request.Project) or else S (Run.Kind) /= "assessment"
         or else Field (S (Run.Payload), "source") /= To_String (Result.Request.Source_Fingerprint)
         or else Field (S (Run.Payload), "policy") /= To_String (Result.Request.Policy_Fingerprint)
       then
          raise Storage_Error with "operation assessment allocation does not match its immutable request";
       end if;
+      if not J.Decode (Field (S (Run.Payload), "operation_head"), Head) then
+         raise Storage_Error with "operation allocation has no valid journal head";
+      end if;
+      Result.State := Head.State;
+      Result.Fence := Head.Fence;
+      Result.Worker := Head.Owner;
+      Result.Lease_Expires_At := Head.Until_Time;
       Result.Found := True;
       Result.Run_Id := Row.Parent_Id;
       return Result;
@@ -106,6 +132,7 @@ package body Ada_Quality.Storage.Operations is
       return Entity_Vectors.Vector
    is
       Definitions, Events, Runs : Entity_Vectors.Vector;
+      Children : V.Child_Tables;
       Rows_Read : Natural := 0;
       Bytes_Read : Natural := 0;
 
@@ -140,21 +167,12 @@ package body Ada_Quality.Storage.Operations is
    begin
       Load (Operations_Table, Definitions);
       Load (Operation_Events_Table, Events);
-      for Row of Definitions loop
-         if Row.Parent_Id = 0 then raise Storage_Error with "operation has no assessment allocation"; end if;
-         declare
-            Run : Entity;
-         begin
-            Require_OK (Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Assessments_Table), Row.Parent_Id, Run),
-                        "load operation assessment allocation");
-            Account (Run);
-            Runs.Append (Run);
-         end;
-      end loop;
-      C.Validate_Preparations (Definitions, Events, Runs, Database_Id);
+      Load (Assessments_Table, Runs);
+      for Table in Children'Range loop Load (Table, Children (Table)); end loop;
+      V.Check (Definitions, Events, Runs, Children, Database_Id);
       return Definitions;
    exception
-      when C.Invalid_Persisted_Operation => raise Storage_Error with "invalid assessment operation journal";
+      when V.Invalid_Operation => raise Storage_Error with "invalid assessment operation journal";
    end Read_Preparations;
 
    function Find
@@ -216,13 +234,17 @@ package body Ada_Quality.Storage.Operations is
       Started_Id : constant Positive := Next_Id (Item, Events_Table);
       Prepared_Id : constant Positive := Next_Id (Item, Operation_Events_Table);
       Digest : constant O.Request_Digest := O.Digest (Request);
+      Prepared_Row : constant Entity :=
+        (Id => Prepared_Id, Parent_Id => Operation_Id, Kind => WW ("prepared-v1"), State => WW ("prepared"),
+         Payload => WW (C.Prepared_Event (Run_Id, Digest)), Active => True);
+      Head : constant J.Head := J.Prepared (Prepared_Row, Operation_Id, Run_Id, Digest);
    begin
       Require_OK (Entity_Tables.Insert
         (Tx, Item.DB, Item.Schemas (Assessments_Table),
          (Id => Run_Id, Parent_Id => Natural (Request.Project), Kind => WW ("assessment"), State => WW ("running"),
           Payload => WW (Assessment_Payload
             (To_String (Request.Source_Fingerprint), To_String (Request.Policy_Fingerprint), "",
-             Started_At => UTC_Now)),
+             Started_At => UTC_Now, Operation_Head => J.Encode (Head))),
           Active => False)), "allocate operation assessment");
       Require_OK (Entity_Tables.Insert
         (Tx, Item.DB, Item.Schemas (Events_Table),
@@ -236,8 +258,7 @@ package body Ada_Quality.Storage.Operations is
         "persist immutable operation request");
       Require_OK (Entity_Tables.Insert
         (Tx, Item.DB, Item.Schemas (Operation_Events_Table),
-         (Id => Prepared_Id, Parent_Id => Operation_Id, Kind => WW ("prepared-v1"), State => WW ("prepared"),
-          Payload => WW (C.Prepared_Event (Run_Id, Digest)), Active => True)), "record operation preparation");
+         Prepared_Row), "record operation preparation");
       Trigger_Testing_Fault (Item, Assessment_Start_Commit);
       Require_OK (Database.Transactions.Commit (Tx), "commit operation and assessment allocation");
       return (Found => True, Created => True, Request => Request, Digest => Digest, Run_Id => Run_Id, others => <>);
@@ -281,6 +302,46 @@ package body Ada_Quality.Storage.Operations is
             raise;
       end;
    end Prepare;
+
+   function Change
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id; Fence : O.Fencing_Token;
+      Action : Mutation; Seconds : Lease_Seconds := 60; Reason : String := "";
+      Value : Types.Assessment := (others => <>)) return Snapshot is separate;
+
+   function Claim
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id;
+      Seconds : Lease_Seconds := 60) return Snapshot is
+     (Change (Item, Operation, Worker, 0, Acquire, Seconds));
+
+   function Renew
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id;
+      Fence : O.Fencing_Token; Seconds : Lease_Seconds := 60) return Snapshot is
+     (Change (Item, Operation, Worker, Fence, Extend, Seconds));
+
+   function Resume
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id;
+      Fence : O.Fencing_Token) return Snapshot is
+     (Change (Item, Operation, Worker, Fence, Restart));
+
+   function Interrupt
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id;
+      Fence : O.Fencing_Token; Reason : String) return Snapshot is
+     (Change (Item, Operation, Worker, Fence, Relinquish, Reason => Reason));
+
+   function Cancel
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id;
+      Fence : O.Fencing_Token; Reason : String) return Snapshot is
+     (Change (Item, Operation, Worker, Fence, Cancel_Work, Reason => Reason));
+
+   function Fail
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id;
+      Fence : O.Fencing_Token; Reason : String) return Snapshot is
+     (Change (Item, Operation, Worker, Fence, Fail_Work, Reason => Reason));
+
+   function Publish
+     (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id;
+      Fence : O.Fencing_Token; Value : Types.Assessment) return Snapshot is
+     (Change (Item, Operation, Worker, Fence, Publish_Work, Value => Value));
 
    function Is_Managed_Run (Item : in out Store; Run_Id : Positive) return Boolean is
       Guard : Operation_Guard (Item.Operation_Control'Access);

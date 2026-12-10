@@ -93,7 +93,7 @@ private
    type Testing_Fault_Point is
      (No_Testing_Fault, Schema_Creation_Commit, Schema_Migration_Commit,
       Assessment_Start_Commit, Assessment_Publication_Commit,
-      Assessment_Interruption_Commit, Assessment_Recovery_Commit);
+      Assessment_Interruption_Commit, Assessment_Recovery_Commit, Operation_Publication_Response);
    --  Internal transaction boundary selected by the explicit test child.
 
    type Testing_Corruption is

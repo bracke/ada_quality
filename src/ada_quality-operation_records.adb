@@ -224,6 +224,9 @@ package body Ada_Quality.Operation_Records is
       end Check_Event;
    begin
       for Index in Runs.First_Index .. Runs.Last_Index loop
+         if P.Has_Field (P.S (Runs (Index).Payload), "operation_head") then
+            Invalid ("legacy preparation contains an unsupported runtime head");
+         end if;
          if By_Run.Contains (Runs (Index).Id) then Invalid ("duplicate assessment allocation identity"); end if;
          By_Run.Insert (Runs (Index).Id, Index);
       end loop;

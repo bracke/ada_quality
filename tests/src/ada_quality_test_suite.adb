@@ -58,6 +58,8 @@ with Ada_Quality.Types;
 with Ada_Quality.Tools;
 with Ada_Quality.Temporary_Directories;
 with Ada_Quality.Workspaces;
+with Ada_Quality.Operation_Execution;
+with Ada_Quality.Operation_Inputs;
 with Ada_Quality_JSON_Contract_Testing;
 
 package body Ada_Quality_Test_Suite is
@@ -110,7 +112,7 @@ package body Ada_Quality_Test_Suite is
 
    type Test_Kind is
      (Registry_Test, Coverage_Test, Assessment_Operations_Test, Operation_Records_Test, Operation_Persistence_Test,
-      Status_Test, Policy_Test, JSON_Test,
+      Operation_Execution_Test, Status_Test, Policy_Test, JSON_Test,
       JSON_Administrative_Test, JSON_Schema_Test,
       Storage_Test, Storage_Transfer_Test, Storage_Merge_Test, Execution_Test,
       Applicability_Test, Source_Analysis_Test, Integrity_Test, Symlink_Test,
@@ -129,6 +131,7 @@ package body Ada_Quality_Test_Suite is
    procedure Run_Registry_Test is separate;
    procedure Run_Coverage_Test is separate;
    procedure Run_Assessment_Operations_Test is separate;
+   procedure Run_Operation_Execution_Test is separate;
    procedure Run_Status_Test is separate;
    procedure Run_Policy_Test is separate;
    procedure Run_JSON_Test is separate;
@@ -158,6 +161,7 @@ package body Ada_Quality_Test_Suite is
       Assessment_Operations_Test => Run_Assessment_Operations_Test'Access,
       Operation_Records_Test => Ada_Quality.Assessment_Operations.Testing.Check_Request_Persistence'Access,
       Operation_Persistence_Test => Ada_Quality.Storage.Operations.Testing.Check_Durable_Preparation'Access,
+      Operation_Execution_Test => Run_Operation_Execution_Test'Access,
       Status_Test => Run_Status_Test'Access,
       Policy_Test => Run_Policy_Test'Access,
       JSON_Test => Run_JSON_Test'Access,

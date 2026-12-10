@@ -47,7 +47,8 @@ package body Ada_Quality.Storage.Testing is
            when Assessment_Start => Assessment_Start_Commit,
            when Assessment_Publication => Assessment_Publication_Commit,
            when Assessment_Interruption => Assessment_Interruption_Commit,
-           when Assessment_Recovery => Assessment_Recovery_Commit));
+           when Assessment_Recovery => Assessment_Recovery_Commit,
+           when Assessment_Publication_Response => Operation_Publication_Response));
    end Inject_Next_Fault;
 
    procedure Use_Legacy_Evidence (Item : in out Store; Enabled : Boolean) is

@@ -29,7 +29,7 @@ package Ada_Quality.Reporting is
    Limit_Error     : exception;
    --  Raised when the snapshot exceeds a configured resource limit.
 
-   Supported_Schema : constant Positive := 7;
+   Supported_Schema : constant Positive := 8;
    --  The only logical schema version a reporting session accepts.
 
    type Load_Limits is record
@@ -212,7 +212,7 @@ package Ada_Quality.Reporting is
    --  @param Limits Resource limits.
    --  @exception Reporting_Error Path is empty, missing, not a regular file, or unreadable.
    --  @exception Busy_Error A writer holds the database lock.
-   --  @exception Schema_Error The schema is missing, incomplete, or not version 6.
+   --  @exception Schema_Error The schema is missing, incomplete, or not version 8.
    --  @exception Integrity_Error Evidence is corrupt or the database requires recovery.
    --  @exception Limit_Error A load limit is exceeded.
 

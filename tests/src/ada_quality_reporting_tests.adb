@@ -427,7 +427,7 @@ package body Ada_Quality_Reporting_Tests is
          Before : constant File_States := Capture (Directory & "/db");
       begin
          Reporting.Open (Session, Path);
-         Assert (Reporting.Supported_Schema_Version (Session) = 7, "reporting reads schema version 7");
+         Assert (Reporting.Supported_Schema_Version (Session) = 8, "reporting reads schema version 8");
          Assert
            (Reporting.Database_Identity (Session)'Length = 36,
             "reporting exposes the durable canonical database UUID");
@@ -614,8 +614,8 @@ package body Ada_Quality_Reporting_Tests is
          Assert (Same (Before, Capture (Directory)), "an older schema is not migrated by reporting");
       end;
       Storage.Open (Store, Path, Create_If_Missing => False);
-      Assert (Integrity.Schema_Version (Store) = 7,
-        "normal storage migrates version 2 to 6");
+      Assert (Integrity.Schema_Version (Store) = 8,
+        "normal storage migrates version 2 to 8");
       Storage.Close (Store);
       Reporting.Open (Session, Path);
       declare
@@ -660,8 +660,8 @@ package body Ada_Quality_Reporting_Tests is
 
          Storage.Open (Legacy_Store, Legacy_Path, Create_If_Missing => False);
          Integrity.Check (Legacy_Store);
-         Assert (Integrity.Schema_Version (Legacy_Store) = 7,
-                 "schema-3 bare measurement semantics migrate atomically to version 6");
+         Assert (Integrity.Schema_Version (Legacy_Store) = 8,
+                 "schema-3 bare measurement semantics migrate atomically to version 8");
          Storage.Close (Legacy_Store);
          Reporting.Open (Legacy_Session, Legacy_Path);
          declare

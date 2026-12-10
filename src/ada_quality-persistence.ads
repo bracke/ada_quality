@@ -38,8 +38,8 @@ private package Ada_Quality.Persistence is
    Operation_Events_Table  : constant Positive := 10;
    --  Append-only assessment-operation ownership and lifecycle events.
 
-   Current_Schema_Version : constant Positive := 7;
-   --  Logical schema version. Version 7 adds operation bindings and their append-only event table atomically.
+   Current_Schema_Version : constant Positive := 8;
+   --  Version 8 adds a redundant fenced operation head to its existing assessment allocation.
 
    Lossless_Evidence_Format : constant String := "3";
    --  Run payload marker for escaped key-value result and finding payloads.
@@ -191,7 +191,8 @@ private package Ada_Quality.Persistence is
      (Source_Fingerprint, Policy_Fingerprint, Toolchain_Fingerprint : String;
       Started_At  : String := "";
       Finished_At : String := "";
-      Lossless    : Boolean := False) return String;
+      Lossless    : Boolean := False;
+      Operation_Head : String := "") return String;
    --  Build a run payload with fingerprints, optional timestamps, and an optional evidence-format marker.
    --  @param Source_Fingerprint Assessed source identity.
    --  @param Policy_Fingerprint Applied policy identity.
@@ -199,6 +200,7 @@ private package Ada_Quality.Persistence is
    --  @param Started_At Persisted UTC start timestamp, or empty when unknown.
    --  @param Finished_At Persisted UTC terminal timestamp, or empty when unknown.
    --  @param Lossless Whether child result and finding rows use the lossless format.
+   --  @param Operation_Head Canonical operation head; empty for assessments outside the operation lifecycle.
    --  @return Line-feed separated run payload.
 
    type Persisted_Timestamp (Present : Boolean := False) is record
@@ -218,6 +220,7 @@ private package Ada_Quality.Persistence is
       Started_At            : Persisted_Timestamp;
       Finished_At           : Persisted_Timestamp;
       Lossless              : Boolean := False;
+      Operation_Head        : Ada.Strings.Unbounded.Unbounded_String;
    end record;
    --  Canonically decoded assessment-run payload.
 

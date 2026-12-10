@@ -112,7 +112,7 @@ package body Ada_Quality.Persistence is
    function Metadata_Row_Is_Valid (Row : Entity) return Boolean is
      (Row.Id = 1 and then Row.Parent_Id = 0 and then S (Row.Kind) = "schema_version" and then Row.Active and then
       ((S (Row.Payload) in "1" | "2" | "3" | "4" | "5" and then S (Row.State) = "active")
-       or else (S (Row.Payload) in "6" | "7" and then Database_Identity (Row) /= "")));
+       or else (S (Row.Payload) in "6" | "7" | "8" and then Database_Identity (Row) /= "")));
 
    function Project_Tag_Is_Valid (Name : String) return Boolean is
    begin
@@ -356,7 +356,8 @@ package body Ada_Quality.Persistence is
      (Source_Fingerprint, Policy_Fingerprint, Toolchain_Fingerprint : String;
       Started_At  : String := "";
       Finished_At : String := "";
-      Lossless    : Boolean := False) return String
+      Lossless    : Boolean := False;
+      Operation_Head : String := "") return String
    is
       Result : Unbounded_String := To_Unbounded_String
         ("source=" & Source_Fingerprint & LF &
@@ -372,6 +373,7 @@ package body Ada_Quality.Persistence is
       if Finished_At'Length > 0 then
          Append (Result, LF & "finished_at=" & Finished_At);
       end if;
+      if Operation_Head /= "" then Append (Result, LF & "operation_head=" & Operation_Head); end if;
       return To_String (Result);
    end Assessment_Payload;
 
@@ -431,6 +433,7 @@ package body Ada_Quality.Persistence is
       Has_Format : constant Boolean := Has_Field (Payload, "evidence_format");
       Lossless   : constant Boolean :=
         Has_Format and then Field (Payload, "evidence_format") = Lossless_Evidence_Format;
+      Head : constant String := Field (Payload, "operation_head");
    begin
       Item := (others => <>);
       if not Ada_Quality.Types.Fingerprint_Is_Valid (Source) or else
@@ -446,9 +449,15 @@ package body Ada_Quality.Persistence is
       Item.Policy_Fingerprint := To_Unbounded_String (Policy);
       Item.Toolchain_Fingerprint := To_Unbounded_String (Toolchain);
       Item.Lossless := Lossless;
+      if Has_Field (Payload, "operation_head") then
+         if Head'Length not in 1 .. 1_024 or else (for some Byte of Head => Byte not in '!' .. '~') then
+            return False;
+         end if;
+         Item.Operation_Head := To_Unbounded_String (Head);
+      end if;
       return Payload = Assessment_Payload
         (Source, Policy, Toolchain, Started_At => Started, Finished_At => Finished,
-         Lossless => Lossless);
+         Lossless => Lossless, Operation_Head => Head);
    exception
       when Constraint_Error =>
          Item := (others => <>);

@@ -1,5 +1,6 @@
 with Ada.Strings.Unbounded;
 with Ada_Quality.Temporary_Directories;
+with Project_Tools.Files;
 
 --  Symlink-safe isolated staging for projects and recursive local dependencies.
 package Ada_Quality.Workspaces is
@@ -35,6 +36,11 @@ package Ada_Quality.Workspaces is
    --  Test whether the workspace owns a staged tree.
    --  @param Item Workspace to inspect.
    --  @return True while Item is active.
+
+   function Source_Closure (Source : String) return Project_Tools.Files.Path_List;
+   --  Inspect the same bounded local-pin graph used by staging, without copying project files.
+   --  @param Source Existing canonical project root.
+   --  @return Unique original crate roots, including Source, in traversal order.
 
 private
    type Workspace is limited record

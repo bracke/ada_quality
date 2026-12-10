@@ -7,7 +7,7 @@ with Ada.Strings.Wide_Wide_Unbounded;
 with Ada_Quality.Finding_Identity;
 with Ada_Quality.Indicators;
 with Ada_Quality.Persistence;
-with Ada_Quality.Operation_Records;
+with Ada_Quality.Operation_Validation;
 with Database;
 with Database.Catalog;
 with Database.Predicates;
@@ -267,11 +267,12 @@ package body Ada_Quality.Reporting is
          Scan (Operations_Table, Limits.Max_Runs, "assessment operations");
          Scan (Operation_Events_Table, Limits.Max_Events, "assessment operation events");
          begin
-            Ada_Quality.Operation_Records.Validate_Preparations
+            Ada_Quality.Operation_Validation.Check
               (Rows (Operations_Table), Rows (Operation_Events_Table), Rows (Assessments_Table),
+               Ada_Quality.Operation_Validation.Child_Tables (Rows (Indicator_Results_Table .. Events_Table)),
                Ada_Quality.Persistence.Database_Identity (Rows (Metadata_Table).First_Element));
          exception
-            when Ada_Quality.Operation_Records.Invalid_Persisted_Operation =>
+            when Ada_Quality.Operation_Validation.Invalid_Operation =>
                raise Integrity_Error with "assessment operation journal is invalid: " & Path;
          end;
       end Load_Rows;

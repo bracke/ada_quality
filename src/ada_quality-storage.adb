@@ -4,6 +4,7 @@ with Ada.Strings.Wide_Wide_Unbounded;
 with Ada_Quality.Finding_Identity;
 with Ada_Quality.Indicators;
 with Ada_Quality.Persistence;
+with Ada_Quality.Storage.Operation_Migrations;
 with Database.Catalog;
 with Database.Predicates;
 with Database.Transactions;
@@ -326,18 +327,18 @@ package body Ada_Quality.Storage is
          end if;
          Check_Migration_Inventory (Item, Tx, Legacy => False);
          Require_OK (Database.Transactions.Commit (Tx), "complete schema version check");
-      elsif S (Row.Payload) in "1" | "2" | "3" | "4" | "5" | "6" then
+      elsif S (Row.Payload) in "1" | "2" | "3" | "4" | "5" | "6" | "7" then
          if not Metadata_Row_Is_Valid (Row) then
             Database.Transactions.Rollback (Tx);
             raise Storage_Error with "legacy schema metadata is malformed";
          end if;
-         Check_Migration_Inventory (Item, Tx, Legacy => True);
+         Check_Migration_Inventory (Item, Tx, Legacy => S (Row.Payload) /= "7");
          if S (Row.Payload) = "1" then
             Migrate_Legacy_Assessments (Item, Tx);
          end if;
          --  Early schema-3 databases predate explicit measurement semantic versions. Bare canonical value kinds
          --  denote the original indicator and method contracts (v1/v1) and are normalized atomically here.
-         if S (Row.Payload) /= "6" then
+         if S (Row.Payload) not in "6" | "7" then
             Migrate_Measurement_Semantics (Item, Tx);
             --  Structured findings retain their exact authoritative identities.
             Migrate_Finding_Identities (Item, Tx);
@@ -345,10 +346,13 @@ package body Ada_Quality.Storage is
             Migrate_Project_Tags (Item, Tx);
             Row.State := WW ("database_id=" & New_Database_Identity);
          end if;
-         for J in Operations_Table .. Logical_Table_Count loop
-            Item.Schemas (J) := New_Schema (Table_Name (J));
-            Require_OK (Entity_Tables.Register (Tx, Item.DB, Item.Schemas (J)), "migrate operation schema");
-         end loop;
+         if S (Row.Payload) /= "7" then
+            for J in Operations_Table .. Logical_Table_Count loop
+               Item.Schemas (J) := New_Schema (Table_Name (J));
+               Require_OK (Entity_Tables.Register (Tx, Item.DB, Item.Schemas (J)), "migrate operation schema");
+            end loop;
+         end if;
+         Ada_Quality.Storage.Operation_Migrations.Add_Heads (Item, Tx);
          Row.Payload := WW (Current_Schema_Version);
          Status := Entity_Tables.Update (Tx, Item.DB, Item.Schemas (Metadata_Table), Row);
          Require_OK (Status, "migrate schema metadata to the current version");

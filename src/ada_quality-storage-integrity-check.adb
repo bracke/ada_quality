@@ -416,8 +416,9 @@ begin
    Validate_Runs;
    Validate_Results_And_Measurements;
    Validate_Other_Details;
-   Ada_Quality.Operation_Records.Validate_Preparations
+   Ada_Quality.Operation_Validation.Check
      (Rows (Operations_Table), Rows (Operation_Events_Table), Rows (Assessments_Table),
+      Ada_Quality.Operation_Validation.Child_Tables (Rows (Indicator_Results_Table .. Events_Table)),
       Ada_Quality.Persistence.Database_Identity (Rows (Metadata_Table).First_Element));
    Require_OK (Database.Transactions.Commit (Tx), "database integrity read");
 exception

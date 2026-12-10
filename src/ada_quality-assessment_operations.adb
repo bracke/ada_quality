@@ -22,6 +22,23 @@ package body Ada_Quality.Assessment_Operations is
       return True;
    end Parse_Operation_Id;
 
+   function Parse_Worker_Id (Text : String; Value : out Worker_Id) return Boolean is
+      Parsed : Operation_Id;
+   begin
+      Value := (Text => Null_Unbounded_String);
+      if not Parse_Operation_Id (Text, Parsed) then return False; end if;
+      Value.Text := Parsed.Text;
+      return True;
+   end Parse_Worker_Id;
+
+   function Is_Present (Value : Worker_Id) return Boolean is (Length (Value.Text) > 0);
+
+   function Image (Value : Worker_Id) return String is
+   begin
+      if not Is_Present (Value) then raise Invalid_Request with "absent operation worker"; end if;
+      return To_String (Value.Text);
+   end Image;
+
    function Parse_Hex (Text : String; Value : out Digest_Value) return Boolean is
    begin
       Value := (Present => False, Hex => [others => '0']);
@@ -134,6 +151,24 @@ package body Ada_Quality.Assessment_Operations is
    end record;
    type Binding_Array is array (Positive range <>) of Named_Binding;
 
+   function Is_Policy_Image (Text : String) return Boolean is
+   begin
+      --  Policy.Fingerprint is the owner's unsigned decimal 'Image, including its leading blank.
+      --  Preserve those exact bytes; trimming them would bind a different identity from Checks.Assess.
+      if Text'Length not in 2 .. 21 or else Text (Text'First) /= ' ' then return False; end if;
+      declare
+         Value : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64'Value (Text);
+      begin
+         return Interfaces.Unsigned_64'Image (Value) = Text;
+      end;
+   exception
+      when Constraint_Error => return False;
+   end Is_Policy_Image;
+
+   function Valid_Binding (Binding : Named_Binding) return Boolean is
+     (Is_Opaque_Token (To_String (Binding.Value))
+      or else (Binding.Field = Policy_Field and then Is_Policy_Image (To_String (Binding.Value))));
+
    function Validate_Bindings (Request : Assessment_Request) return Validation_Result is
       Bindings : constant Binding_Array :=
         [(Database_Field, Request.Database_Identity),
@@ -149,7 +184,7 @@ package body Ada_Quality.Assessment_Operations is
             return (Missing_Identity, Binding.Field);
          elsif Length (Binding.Value) > Maximum_Binding_Bytes then
             return (Oversized_Identity, Binding.Field);
-         elsif not Is_Opaque_Token (To_String (Binding.Value)) then
+         elsif not Valid_Binding (Binding) then
             return (Invalid_Identity, Binding.Field);
          end if;
       end loop;

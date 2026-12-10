@@ -2,7 +2,7 @@
 package Ada_Quality.Storage.Testing is
    type Fault_Point is
      (No_Fault, Schema_Creation, Schema_Migration, Assessment_Start, Assessment_Publication,
-      Assessment_Interruption, Assessment_Recovery);
+      Assessment_Interruption, Assessment_Recovery, Assessment_Publication_Response);
    --  Commit boundary selected for deterministic fault injection.
    --  @enum No_Fault Disable fault injection.
    --  @enum Schema_Creation Fail schema creation commit.
@@ -11,6 +11,7 @@ package Ada_Quality.Storage.Testing is
    --  @enum Assessment_Publication Fail assessment publication commit.
    --  @enum Assessment_Interruption Fail assessment interruption commit.
    --  @enum Assessment_Recovery Fail assessment recovery commit.
+   --  @enum Assessment_Publication_Response Fail after durable operation publication commits, before returning.
 
    type Corruption is
      (Duplicate_Result, Missing_Result, Inconsistent_Result, Contradictory_Result_Active,

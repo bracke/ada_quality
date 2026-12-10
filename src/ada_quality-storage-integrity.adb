@@ -9,7 +9,7 @@ with Ada.Strings.Wide_Wide_Unbounded;
 with Ada_Quality.Finding_Identity;
 with Ada_Quality.Indicators;
 with Ada_Quality.Persistence;
-with Ada_Quality.Operation_Records;
+with Ada_Quality.Operation_Validation;
 with Database.Catalog;
 with Database.Predicates;
 with Database.Status;

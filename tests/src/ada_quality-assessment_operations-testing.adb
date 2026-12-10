@@ -2,6 +2,7 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 with AUnit.Assertions;
 with Ada_Quality.Operation_Records;
+with Ada_Quality.Operation_Journal;
 with Ada_Quality.Persistence;
 
 package body Ada_Quality.Assessment_Operations.Testing is
@@ -117,8 +118,23 @@ package body Ada_Quality.Assessment_Operations.Testing is
 
    procedure Check_Absent_Identities is
       Absent : C.Operation_Key;
+      Worker : Worker_Id;
       Rejected : Boolean := False;
    begin
+      Assert (not Is_Present (Worker), "a default worker must not own a lease");
+      begin
+         Assert (False, "absent worker encoded as " & Image (Worker));
+      exception
+         when Invalid_Request => Rejected := True;
+      end;
+      Assert (Rejected, "an absent worker was given ownership authority");
+      Assert (Parse_Worker_Id ("qm:worker-1", Worker) and then Image (Worker) = "qm:worker-1",
+              "worker identity must retain its exact spelling");
+      Assert (Parse_Worker_Id ([1 .. Maximum_Operation_Id_Bytes => 'a'], Worker), "bounded worker identity");
+      Assert (not Parse_Worker_Id ([1 .. Maximum_Operation_Id_Bytes + 1 => 'a'], Worker)
+              and then not Is_Present (Worker), "oversized worker must clear prior ownership");
+      Assert (not Parse_Worker_Id ("../worker", Worker), "worker identity must not be a path");
+      Rejected := False;
       begin
          Assert (False, "absent lookup key encoded as " & C.Image (Absent));
       exception
@@ -233,6 +249,161 @@ package body Ada_Quality.Assessment_Operations.Testing is
       Refuse ("preparation claiming published quality evidence");
    end Check_Journal_Bindings;
 
+   procedure Check_Lease_Journal is
+      package J renames Ada_Quality.Operation_Journal;
+      use type J.Head;
+      use type J.Evidence_Digest;
+      Request : constant Assessment_Request := Base_Request;
+      Request_Hash : constant Request_Digest := Digest (Request);
+      Initial : constant P.Entity :=
+        (Id => 1, Parent_Id => 7, Kind => P.WW ("prepared-v1"), State => P.WW ("prepared"),
+         Payload => P.WW (C.Prepared_Event (17, Request_Hash)), Active => True);
+      Current : J.Head := J.Prepared (Initial, 7, 17, Request_Hash);
+      Decoded : J.Head;
+      First_Worker, Second_Worker : Worker_Id;
+      Context : J.Evidence_Context;
+      Evidence : J.Evidence_Digest;
+      Rejected : Boolean := False;
+
+      procedure Append
+        (Into : Operation_State; Worker : Worker_Id; At_Time, Until_Time : Lease_Instant;
+         Reason : String := ""; Outcome : J.Evidence_Digest := J.No_Evidence; Renew : Boolean := False) is
+         Row : constant P.Entity := J.Make_Event
+           (Current, Current.Last_Event + 1, 7, 17, Request_Hash, Into, Worker, At_Time, Until_Time,
+            Reason, Outcome, Renew);
+      begin
+         Current := J.Apply (Current, Row, 7, 17, Request_Hash);
+         Assert (J.Decode (J.Encode (Current), Decoded) and then Decoded = Current, "durable lease-head round trip");
+      end Append;
+
+      procedure Refuse
+        (Into : Operation_State; Worker : Worker_Id; At_Time, Until_Time : Lease_Instant;
+         Reason : String := ""; Outcome : J.Evidence_Digest := J.No_Evidence; Renew : Boolean := False) is
+         Failed : Boolean := False;
+      begin
+         begin
+            declare
+               Unexpected : constant P.Entity := J.Make_Event
+                 (Current, Current.Last_Event + 1, 7, 17, Request_Hash, Into, Worker, At_Time, Until_Time,
+                  Reason, Outcome, Renew);
+               pragma Unreferenced (Unexpected);
+            begin
+               null;
+            end;
+         exception
+            when J.Invalid_Journal => Failed := True;
+         end;
+         Assert (Failed, "invalid ownership, expiry, transition or evidence was admitted");
+      end Refuse;
+
+      procedure Refuse_Row (Row : P.Entity) is
+         Failed : Boolean := False;
+      begin
+         begin
+            declare
+               Unexpected : constant J.Head := J.Apply (Current, Row, 7, 17, Request_Hash);
+               pragma Unreferenced (Unexpected);
+            begin
+               null;
+            end;
+         exception
+            when J.Invalid_Journal => Failed := True;
+         end;
+         Assert (Failed, "malformed or unbound persisted event was accepted");
+      end Refuse_Row;
+   begin
+      Assert (Parse_Worker_Id ("worker:one", First_Worker) and then Parse_Worker_Id ("worker:two", Second_Worker),
+              "parse lease holders");
+      Assert (J.Decode (J.Encode (Current), Decoded) and then Decoded = Current, "prepared head retains allocation");
+      Assert (not J.Decode ("", Decoded) and then Decoded.Last_Event = 0, "missing lease head retained authority");
+      Assert (not J.Decode ("v2|", Decoded) and then Decoded.Last_Event = 0,
+              "unsupported lease head retained authority");
+      begin
+         Evidence := J.End_Evidence (Context);
+      exception
+         when J.Invalid_Journal => Rejected := True;
+      end;
+      Assert (Rejected, "uninitialized evidence context claimed an outcome");
+      J.Begin_Evidence (Context, Request_Hash);
+      Rejected := False;
+      begin
+         Evidence := J.End_Evidence (Context);
+      exception
+         when J.Invalid_Journal => Rejected := True;
+      end;
+      Assert (Rejected, "empty evidence claimed an outcome");
+      J.Add_Evidence (Context, "assessment_runs", Initial);
+      Evidence := J.End_Evidence (Context);
+      declare
+         Other : J.Evidence_Context;
+         Changed : Assessment_Request := Request;
+      begin
+         Changed.Attempt_Identity := To_Unbounded_String ("another-attempt");
+         J.Begin_Evidence (Other, Digest (Changed));
+         J.Add_Evidence (Other, "assessment_runs", Initial);
+         Assert (J.End_Evidence (Other) /= Evidence, "terminal evidence did not bind the exact logical attempt");
+      end;
+      Rejected := False;
+      begin
+         J.Add_Evidence (Context, "assessment_runs", Initial);
+      exception
+         when J.Invalid_Journal => Rejected := True;
+      end;
+      Assert (Rejected, "finalized outcome was mutable");
+      Refuse (Completed, First_Worker, 100, 0, Outcome => Evidence);
+      Refuse (Running, First_Worker, 100, 100);
+      Refuse (Running, First_Worker, 100, 3_600_101);
+      Append (Running, First_Worker, 100, 200);
+      Assert (Current.Fence = 1 and then Current.Owner = First_Worker, "initial ownership was not fenced");
+      Refuse (Running, Second_Worker, 120, 250, Renew => True);
+      Refuse (Running, First_Worker, 99, 250, Renew => True);
+      Append (Running, First_Worker, 120, 250, Renew => True);
+      Assert (Current.Fence = 1, "renewal allocated another ownership generation");
+      declare
+         Valid : constant P.Entity := J.Make_Event
+           (Current, 4, 7, 17, Request_Hash, Running, First_Worker, 130, 300, Renew => True);
+         Changed : P.Entity := Valid;
+      begin
+         Changed.Parent_Id := 8;
+         Refuse_Row (Changed);
+         Changed := Valid;
+         Changed.Payload := P.WW (P.S (Valid.Payload) & LF & "unknown=extension");
+         Refuse_Row (Changed);
+         Changed := Valid;
+         Changed.Id := Current.Last_Event;
+         Refuse_Row (Changed);
+         Rejected := False;
+         begin
+            declare
+               Unexpected : constant P.Entity := J.Make_Event
+                 (Current, 4, 7, 18, Request_Hash, Running, First_Worker, 130, 300, Renew => True);
+               pragma Unreferenced (Unexpected);
+            begin
+               null;
+            end;
+         exception
+            when J.Invalid_Journal => Rejected := True;
+         end;
+         Assert (Rejected, "lease event moved to another assessment allocation");
+      end;
+      Refuse (Completed, First_Worker, 200, 0);
+      Refuse (Completed, First_Worker, 250, 0, Outcome => Evidence);
+      Refuse (Interrupted, Second_Worker, 249, 0, "lease_expired");
+      Append (Interrupted, Second_Worker, 250, 0, "lease_expired");
+      Assert (Current.Fence = 1 and then not Is_Present (Current.Owner), "expiry erased the ownership generation");
+      Append (Recovering, Second_Worker, 251, 400);
+      Assert (Current.Fence = 2, "recovery reused an expired fencing token");
+      Refuse (Completed, First_Worker, 260, 0, Outcome => Evidence);
+      Append (Running, Second_Worker, 260, 400);
+      Append (Completed, Second_Worker, 270, 0, Outcome => Evidence);
+      Assert (Current.Fence = 2 and then Current.Outcome = Evidence and then not Is_Present (Current.Owner),
+              "publication lost its exact immutable outcome or retained ownership");
+      Refuse (Running, Second_Worker, 280, 500);
+      Refuse (Completed, Second_Worker, 280, 0, Outcome => Evidence);
+      Assert (not J.Decode (J.Encode (Current) & "|extra", Decoded) and then Decoded.Last_Event = 0,
+              "head accepted an unknown schema extension or retained prior authority");
+   end Check_Lease_Journal;
+
    procedure Check_Request_Persistence is
    begin
       Check_Round_Trips;
@@ -240,5 +411,6 @@ package body Ada_Quality.Assessment_Operations.Testing is
       Check_Malformed_Payloads;
       Check_Absent_Identities;
       Check_Journal_Bindings;
+      Check_Lease_Journal;
    end Check_Request_Persistence;
 end Ada_Quality.Assessment_Operations.Testing;
