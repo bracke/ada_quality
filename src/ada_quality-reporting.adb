@@ -8,6 +8,7 @@ with Ada_Quality.Finding_Identity;
 with Ada_Quality.Indicators;
 with Ada_Quality.Persistence;
 with Ada_Quality.Operation_Validation;
+with Ada_Quality.Operation_Records;
 with Database;
 with Database.Catalog;
 with Database.Predicates;
@@ -356,6 +357,7 @@ package body Ada_Quality.Reporting is
       Item.Project_Runs.Clear;
       Item.Project_Histories.Clear;
       Item.Details.Clear;
+      Item.Candidate_Requests.Clear;
    end Close;
 
    overriding procedure Finalize (Item : in out Session) is

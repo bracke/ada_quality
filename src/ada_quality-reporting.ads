@@ -3,6 +3,7 @@ with Ada.Containers.Ordered_Maps;
 with Ada.Containers.Vectors;
 with Ada.Finalization;
 with Ada.Strings.Unbounded;
+with Ada_Quality.Assessment_Operations;
 with Ada_Quality.History;
 with Ada_Quality.History_Data;
 with Ada_Quality.Resource_Limits;
@@ -457,6 +458,10 @@ private
    package Detail_Maps is new Ada.Containers.Ordered_Maps
      (Key_Type => Positive, Element_Type => Detail_Group);
 
+   package Candidate_Request_Maps is new Ada.Containers.Ordered_Maps
+     (Key_Type => Positive, Element_Type => Ada_Quality.Assessment_Operations.Assessment_Request,
+      "=" => Ada_Quality.Assessment_Operations."=");
+
    package History_Position_Vectors is new Ada.Containers.Vectors
      (Index_Type => Positive, Element_Type => Positive);
 
@@ -480,6 +485,7 @@ private
       Project_Runs : Project_History_Maps.Map;
       Project_Histories : Project_History_Maps.Map;
       Details    : Detail_Maps.Map;
+      Candidate_Requests : Candidate_Request_Maps.Map;
    end record;
 
    overriding procedure Finalize (Item : in out Session);

@@ -8,6 +8,7 @@ with Ada_Quality.Operation_Execution;
 with Ada_Quality.Operation_Inputs;
 with Ada_Quality.Policy;
 with Ada_Quality.Reporting;
+with Ada_Quality.Reporting.Candidates;
 with Ada_Quality.Storage.Assessments;
 with Ada_Quality.Storage.Integrity;
 with Ada_Quality.Storage.Operations;
@@ -26,6 +27,8 @@ package body Ada_Quality.Candidate_Sources.Testing is
    use type O.Assessment_Scope;
    use type O.Fencing_Token;
    use type O.Manifest_Digest;
+   use type O.Assessment_Request;
+   use type O.Request_Digest;
    package S renames Ada_Quality.Storage.Operations;
    package E renames Ada_Quality.Operation_Execution;
    LF : constant Character := ASCII.LF;
@@ -177,8 +180,42 @@ package body Ada_Quality.Candidate_Sources.Testing is
       procedure Check_Durable_Scope is
          Legacy : Ada_Quality.Types.Assessment;
          Count : Natural;
-         Report : Reporting.Session;
          Refused : Boolean := False;
+
+         procedure Check_Reporting is
+            Report : Reporting.Session;
+            Rejected : Boolean := False;
+         begin
+            Reporting.Open (Report, T.Child (Temp, "assessment.db"));
+            declare
+               Reported : constant Reporting.Candidates.Assessment_Record :=
+                 Reporting.Candidates.Read (Report, State.Run_Id, Native_Id, Manifest (Subject));
+            begin
+               Assert (Reported.Request = Request and then Reported.Digest = O.Digest (Request)
+                       and then Reported.Evidence.Run.Candidate_Source,
+                       "explicit candidate reporting erased or substituted immutable request bindings");
+               Assert (Natural (Reporting.Candidates.Runs (Report, Project).Length) = 1
+                       and then Reporting.Candidates.Runs (Report, Project + 1).Is_Empty,
+                       "candidate reporting enumeration mixed project owners");
+            end;
+            begin
+               declare
+                  Wrong : constant Reporting.Candidates.Assessment_Record :=
+                    Reporting.Candidates.Read (Report, State.Run_Id, "wrong-native-identity", Manifest (Subject));
+                  pragma Unreferenced (Wrong);
+               begin
+                  null;
+               end;
+            exception
+               when Reporting.Reporting_Error => Rejected := True;
+            end;
+            Assert (Rejected, "candidate reporting accepted another native identity");
+            Assert (Reporting.Runs (Report).Is_Empty and then Reporting.History_Items (Report).Is_Empty,
+                    "reporting promoted candidate evidence to registered history");
+            Assert (Reporting.All_Results (Report).Is_Empty and then Reporting.All_Events (Report).Is_Empty,
+                    "registered reporting enumerated candidate child evidence");
+            Reporting.Close (Report);
+         end Check_Reporting;
       begin
          Storage.Open (Store, T.Child (Temp, "assessment.db"));
          Project := Storage.Registry.Add_Project (Store, To_String (Root));
@@ -236,12 +273,7 @@ package body Ada_Quality.Candidate_Sources.Testing is
          Assert (Replay.State = O.Completed and then Replay.Run_Id = State.Run_Id,
                  "candidate receipt did not survive database reopening");
          Storage.Close (Store);
-         Reporting.Open (Report, T.Child (Temp, "assessment.db"));
-         Assert (Reporting.Runs (Report).Is_Empty and then Reporting.History_Items (Report).Is_Empty,
-                 "reporting promoted candidate evidence to registered history");
-         Assert (Reporting.All_Results (Report).Is_Empty and then Reporting.All_Events (Report).Is_Empty,
-                 "registered reporting enumerated candidate child evidence");
-         Reporting.Close (Report);
+         Check_Reporting;
       end Check_Durable_Scope;
    begin
       T.Create (Temp, "candidate-source-contract");

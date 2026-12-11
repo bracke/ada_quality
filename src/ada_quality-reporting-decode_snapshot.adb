@@ -115,6 +115,19 @@ separate (Ada_Quality.Reporting)
          Rows (Assessments_Table).Clear;
       end Decode_Runs;
 
+      procedure Decode_Candidate_Requests is
+         Request : Ada_Quality.Assessment_Operations.Assessment_Request;
+         use type Ada_Quality.Assessment_Operations.Assessment_Scope;
+      begin
+         for Row of Rows (Operations_Table) loop
+            if not Ada_Quality.Operation_Records.Decode_Request (S (Row.Payload), Request) then
+               raise Integrity_Error with "validated operation request cannot be decoded";
+            elsif Request.Scope = Ada_Quality.Assessment_Operations.Candidate_Source then
+               Item.Candidate_Requests.Insert (Positive (Row.Parent_Id), Request);
+            end if;
+         end loop;
+      end Decode_Candidate_Requests;
+
       procedure Decode_Details is
       begin
          for Table in Indicator_Results_Table .. Events_Table loop
@@ -196,5 +209,6 @@ separate (Ada_Quality.Reporting)
       Index_Rows;
       Decode_Projects;
       Decode_Runs;
+      Decode_Candidate_Requests;
       Decode_Details;
    end Decode_Snapshot;

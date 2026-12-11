@@ -4,6 +4,9 @@ All notable changes are recorded here. This project follows semantic versioning.
 
 ## Unreleased
 
+- Add explicit snapshot-consistent candidate reporting with exact native/manifest selection and full immutable
+  request provenance, separate from registered history and project status.
+
 - Add immutable native candidate resolution and isolated assessment through the existing staging and fenced
   operation engine. Bind the exact native producer, source manifest and inherited policy; keep candidate runs
   separate from registered history, aliases, comparisons and legacy assessment rendering.
