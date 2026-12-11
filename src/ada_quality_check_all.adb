@@ -1,6 +1,7 @@
 with Ada.Command_Line;
 with Ada.Containers;
 with Ada.Directories;
+with Ada.Environment_Variables;
 with Ada.Exceptions;
 with Ada.Strings.Fixed;
 with Ada.Text_IO;
@@ -108,7 +109,9 @@ begin
         ("Ada package version does not match alire.toml");
    end if;
    declare
-      Coverage_Path : constant String := Root & "/coverage/gcov-summary.txt";
+      Evidence_Root : constant String := Ada.Environment_Variables.Value
+        ("ADA_QUALITY_INTERNAL_COVERAGE_OUTPUT_DIR", Root & "/coverage");
+      Coverage_Path : constant String := Project_Tools.Files.Join (Evidence_Root, "gcov-summary.txt");
       Recorded : constant String :=
         Project_Tools.Files.Value_Of (Coverage_Path, "source_fingerprint");
       Current : constant String := Ada_Quality.Checks.Source_Fingerprint (Root);
@@ -116,7 +119,7 @@ begin
       if Ada_Quality.Bounded_Files.Read
         (Coverage_Path, Ada_Quality.Resource_Limits.Maximum_File_Bytes) /=
         Ada_Quality.Bounded_Files.Read
-          (Root & "/coverage/gcov-stability.txt",
+          (Project_Tools.Files.Join (Evidence_Root, "gcov-stability.txt"),
            Ada_Quality.Resource_Limits.Maximum_File_Bytes)
       then
          Project_Tools.Release_Checks.Fail

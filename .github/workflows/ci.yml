@@ -29,15 +29,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/database
-          ref: 27842fcc1e92b4e275f36ab98ce2c6dd5aa32e0d
+          ref: 4583c554293743ce0b5b61c5d5fe4da4629ca70f
           path: database
 
       - name: Check out project_tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/project_tools
-          ref: 4f5357c7c7e8e175054e6f2cb72c302409f371c8
+          ref: d6779d2509ac6859ee15363328e868e5b62fb992
           path: project_tools
+
+      - name: Check out hostkit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: bracke/hostkit
+          ref: 2fb21889d8518e7a609f1b5b61c95a5e7fb68d48
+          path: hostkit
 
       - name: Check out jsonlib
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -50,7 +57,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/terminal_styles
-          ref: da097e330169ea5d3030efd0207f313ae6262a65
+          ref: ef8a18a223a87c9e89dc1140a18848f7ecc4ebd4
           path: terminal_styles
 
       - name: Check out messages
@@ -64,14 +71,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/regexp
-          ref: f660333a314f3c610bb255478ac86656e2fd0c4c
+          ref: 1925917d84e16a7a8890df8a1668b45c69a2ac55
           path: regexp
 
       - name: Check out i18n
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/i18n
-          ref: 21d4d191f1d90a16248b71dfc54b4384502cf658
+          ref: 7e942449656da48f208d2982eea7b31a7e1fbe73
           path: i18n
 
       - name: Check out cryptolib
@@ -115,6 +122,7 @@ jobs:
           [[pins]]
           database = { path = "../database" }
           cryptolib = { path = "../cryptolib" }
+          hostkit = { path = "../hostkit" }
           project_tools = { path = "../project_tools" }
           jsonlib = { path = "../jsonlib" }
           terminal_styles = { path = "../terminal_styles" }
@@ -129,6 +137,7 @@ jobs:
           [[pins]]
           database = { path = "../../database" }
           cryptolib = { path = "../../cryptolib" }
+          hostkit = { path = "../../hostkit" }
           project_tools = { path = "../../project_tools" }
           jsonlib = { path = "../../jsonlib" }
           terminal_styles = { path = "../../terminal_styles" }
@@ -164,6 +173,8 @@ jobs:
       - name: Release structure gate
         # This is also the single non-instrumented AUnit execution in CI.
         working-directory: ada_quality
+        env:
+          ADA_QUALITY_INTERNAL_COVERAGE_OUTPUT_DIR: ${{ runner.temp }}/ada-quality-coverage
         run: alr -n exec -- ./bin/check_all
 
       - name: Verify tracked evidence is current
