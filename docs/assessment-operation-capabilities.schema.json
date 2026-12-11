@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ada-quality/assessment-operation-capabilities-v1.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "contract",
+    "kind",
+    "command",
+    "database_schema_version",
+    "registered_source",
+    "candidate_source",
+    "maximum_lease_seconds",
+    "request_maximum_bytes",
+    "unsigned_64_encoding",
+    "commands"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "contract": {
+      "const": "assessment-operation-v1"
+    },
+    "kind": {
+      "const": "assessment-operation-capabilities"
+    },
+    "command": {
+      "const": "capabilities"
+    },
+    "database_schema_version": {
+      "type": "integer",
+      "const": 8
+    },
+    "registered_source": {
+      "const": true
+    },
+    "candidate_source": {
+      "const": false
+    },
+    "maximum_lease_seconds": {
+      "type": "integer",
+      "const": 3600
+    },
+    "request_maximum_bytes": {
+      "type": "integer",
+      "const": 16384
+    },
+    "unsigned_64_encoding": {
+      "const": "canonical-decimal-string"
+    },
+    "commands": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "const": "capabilities"
+        },
+        {
+          "const": "request"
+        },
+        {
+          "const": "start"
+        },
+        {
+          "const": "status"
+        },
+        {
+          "const": "recover"
+        },
+        {
+          "const": "cancel"
+        }
+      ],
+      "items": false,
+      "minItems": 6,
+      "maxItems": 6
+    }
+  },
+  "additionalProperties": false
+}

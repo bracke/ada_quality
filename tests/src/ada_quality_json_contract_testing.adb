@@ -1,6 +1,7 @@
 with Ada.Exceptions;
 with Ada.Directories;
 with Ada.Strings.Fixed;
+with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
 with Jsonlib.Documents;
 with Jsonlib.Errors;
 with Jsonlib.Parsers;
@@ -148,8 +149,8 @@ package body Ada_Quality_JSON_Contract_Testing is
             begin
                if Keyword not in "$schema" | "$id" | "$defs" | "$ref" | "title" | "description" |
                  "type" | "const" | "enum" | "oneOf" | "allOf" | "if" | "then" | "else" | "not" |
-                 "required" | "properties" | "additionalProperties" | "items" | "minItems" |
-                 "maxItems" | "uniqueItems" | "minimum" | "maximum" | "minLength" | "pattern"
+                 "required" | "properties" | "additionalProperties" | "items" | "prefixItems" | "minItems" |
+                 "maxItems" | "uniqueItems" | "minimum" | "maximum" | "minLength" | "maxLength" | "pattern"
                then
                   Fail (Path & ": unsupported schema keyword " & Keyword, Error);
                   return False;
@@ -328,18 +329,26 @@ package body Ada_Quality_JSON_Contract_Testing is
          Error : in out Unbounded_String) return Boolean
       is
          Items : constant Node := Member (Schema_Document, Rule, "items");
+         Prefixes : constant Node := Member (Schema_Document, Rule, "prefixItems");
+         Prefix_Count : constant Natural :=
+           (if Is_Present (Prefixes) then Length (Schema_Document, Prefixes) else 0);
       begin
-         if not Is_Present (Items) then
+         if not Is_Present (Items) and then Prefix_Count = 0 then
             return True;
          end if;
          for Index in 1 .. Length (Instance_Document, Value) loop
-            if not Validate
-              (Items, Element (Instance_Document, Value, Index),
-               Path & "/" & Ada.Strings.Fixed.Trim
-                 (Positive'Image (Index), Ada.Strings.Both), Error)
-            then
-               return False;
-            end if;
+            declare
+               Item_Rule : constant Node :=
+                 (if Index <= Prefix_Count then Element (Schema_Document, Prefixes, Index) else Items);
+            begin
+               if Is_Present (Item_Rule) and then not Validate
+                 (Item_Rule, Element (Instance_Document, Value, Index),
+                  Path & "/" & Ada.Strings.Fixed.Trim
+                    (Positive'Image (Index), Ada.Strings.Both), Error)
+               then
+                  return False;
+               end if;
+            end;
          end loop;
          return True;
       end Validate_Array_Items;
@@ -400,13 +409,20 @@ package body Ada_Quality_JSON_Contract_Testing is
          Error : in out Unbounded_String) return Boolean
       is
          Text : constant String := As_String (Instance_Document, Value);
+         Characters : constant Natural := Ada.Strings.UTF_Encoding.Wide_Wide_Strings.Decode (Text)'Length;
       begin
          if Has_Member (Schema_Document, Rule, "minLength") and then
-           Text'Length < Natural
+           Characters < Natural
              (As_Integer
                 (Schema_Document, Member (Schema_Document, Rule, "minLength")))
          then
             Fail (Path & ": shorter than minLength", Error);
+            return False;
+         elsif Has_Member (Schema_Document, Rule, "maxLength") and then
+           Characters > Natural
+             (As_Integer (Schema_Document, Member (Schema_Document, Rule, "maxLength")))
+         then
+            Fail (Path & ": longer than maxLength", Error);
             return False;
          end if;
          if Has_Member (Schema_Document, Rule, "pattern") then
@@ -506,9 +522,19 @@ package body Ada_Quality_JSON_Contract_Testing is
         (Rule, Value : Node; Path : String;
          Error : in out Unbounded_String) return Boolean
       is
-         Reference : constant Node := Member (Schema_Document, Rule, "$ref");
-         Type_Node : constant Node := Member (Schema_Document, Rule, "type");
+         Reference : Node;
+         Type_Node : Node;
       begin
+         if Kind (Schema_Document, Rule) = Boolean_Value then
+            if As_Boolean (Schema_Document, Rule) then return True; end if;
+            Fail (Path & ": rejected by false schema", Error);
+            return False;
+         elsif Kind (Schema_Document, Rule) /= Object_Value then
+            Fail (Path & ": schema must be an object or boolean", Error);
+            return False;
+         end if;
+         Reference := Member (Schema_Document, Rule, "$ref");
+         Type_Node := Member (Schema_Document, Rule, "type");
          if not Validate_Keywords (Rule, Path, Error) then
             return False;
          elsif Is_Present (Reference) and then

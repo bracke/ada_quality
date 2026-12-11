@@ -3,7 +3,7 @@ package Ada_Quality.CLI_Metadata is
    type Option_Kind is (Not_An_Option, Flag_Option, Value_Option);
    type Command_Id is
      (Unknown_Command, Help_Command, Version_Command, Project_Command,
-      Check_Command, Scan_Command, Assessment_Command, History_Command,
+      Check_Command, Scan_Command, Assessment_Command, Assessment_Operation_Command, History_Command,
       Status_Command, Findings_Command, Regressions_Command, Trend_Command,
       Explain_Command, Indicator_Command, Report_Command, Policy_Command,
       Database_Command, Doctor_Command, Waiver_Command, Completion_Command);
@@ -14,6 +14,7 @@ package Ada_Quality.CLI_Metadata is
       Project_Enable, Project_Disable, Project_Relocate, Project_Remove,
       Project_Tag, Project_Untag, Project_Tags,
       Assessment_Show, Assessment_Diff, Assessment_Alias, Assessment_Aliases,
+      Operation_Capabilities, Operation_Request, Operation_Start, Operation_Status, Operation_Recover, Operation_Cancel,
       Indicator_List, Policy_Init, Policy_Validate, Policy_Show,
       Policy_Profiles, Policy_Effective, Policy_Diff, Policy_Impact,
       Database_Init, Database_Check, Database_Recover, Database_Compact,

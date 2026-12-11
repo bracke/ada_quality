@@ -52,6 +52,12 @@ package body Ada_Quality.CLI_Metadata is
       Option_Item ("--max-failures", Value_Option),
       Option_Item ("--max-invalid", Value_Option),
       Option_Item ("--max-expiring", Value_Option),
+      Option_Item ("--request", Value_Option),
+      Option_Item ("--attempt", Value_Option),
+      Option_Item ("--operation", Value_Option),
+      Option_Item ("--worker", Value_Option),
+      Option_Item ("--fence", Value_Option),
+      Option_Item ("--reason", Value_Option),
       Option_Item ("--no-color", Flag_Option),
       Option_Item ("--all", Flag_Option),
       Option_Item ("--json", Flag_Option),
@@ -101,6 +107,11 @@ package body Ada_Quality.CLI_Metadata is
         ("assessment",
          "show RUN_REF | diff BASELINE_REF CURRENT_REF | alias NAME RUN_ID | aliases [RUN_REF]",
          "--database"),
+      Assessment_Operation_Command => Command_Item
+        ("assessment-operation", "capabilities | request --project ID --operation ID --attempt ID | " &
+         "start --request FILE --worker ID | status --operation ID | " &
+         "recover --operation ID --worker ID | cancel --operation ID --worker ID --fence TOKEN --reason TEXT",
+         "--format|--json|--output"),
       History_Command => Command_Item
         ("history",
          "[--project ID] [--tag NAME] [--status STATE] [--cursor TOKEN] [--json]",
@@ -277,6 +288,18 @@ package body Ada_Quality.CLI_Metadata is
          "--format|--json|--limit|--offset|--cursor|--output"),
       Subcommand_Item
         (Indicator_Command, "list", Indicator_List, "--category|--format|--json|--output"),
+      Subcommand_Item (Assessment_Operation_Command, "capabilities", Operation_Capabilities),
+      Subcommand_Item
+        (Assessment_Operation_Command, "request", Operation_Request,
+         "--database|--policy|--profile|--project|--operation|--attempt"),
+      Subcommand_Item
+        (Assessment_Operation_Command, "start", Operation_Start, "--database|--policy|--profile|--request|--worker"),
+      Subcommand_Item (Assessment_Operation_Command, "status", Operation_Status, "--database|--operation"),
+      Subcommand_Item
+        (Assessment_Operation_Command, "recover", Operation_Recover,
+         "--database|--policy|--profile|--operation|--worker"),
+      Subcommand_Item
+        (Assessment_Operation_Command, "cancel", Operation_Cancel, "--database|--operation|--worker|--fence|--reason"),
       Subcommand_Item
         (Policy_Command, "init", Policy_Init, "--profile|--format|--json|--output"),
       Subcommand_Item
@@ -430,6 +453,8 @@ package body Ada_Quality.CLI_Metadata is
            Database_Keygen =>
             return 4;
          when Project_List | Indicator_List | Policy_Init | Policy_Validate |
+           Operation_Capabilities | Operation_Request | Operation_Start | Operation_Status |
+           Operation_Recover | Operation_Cancel |
            Policy_Show | Policy_Profiles | Policy_Effective | Database_Init |
            Database_Check | Database_Recover | Database_Compact |
            Database_Stats | Waiver_Audit | Completion_Bash |

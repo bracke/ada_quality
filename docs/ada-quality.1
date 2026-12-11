@@ -22,6 +22,14 @@ execution plan, --tag NAME, --profile NAME, and --project-policy. Scans accept -
 Inspect assessments, aliases, portfolio state, comparisons, findings, and metric history. Project tags filter all
 portfolio query surfaces; collection JSON includes a stable snapshot and an opaque next cursor accepted by --cursor.
 .TP
+.B assessment-operation capabilities|request|start|status|recover|cancel
+Use the strict assessment-operation-v1 JSON service for registered-source work. request derives complete immutable
+owner bindings without allocating work; start takes --request FILE and --worker ID. status and recover take
+--operation ID; recover also requires --worker ID. cancel requires --operation ID, --worker ID, --fence TOKEN and
+--reason TEXT. Non-capability commands require an existing schema-8 database. Fences and lease deadlines use decimal
+strings. Read lifecycle classification separately from exit status and assessment compliance. Candidate execution
+is unavailable; legacy check remains supported.
+.TP
 .B report --format json
 Export the archive. Use --project or --tag together with --since and --until to select a self-contained subset.
 .TP

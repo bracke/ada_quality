@@ -1,0 +1,330 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ada-quality/assessment-operation-v1.schema.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "contract",
+        "kind",
+        "command",
+        "operation",
+        "found",
+        "classification"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "contract": {
+          "const": "assessment-operation-v1"
+        },
+        "kind": {
+          "const": "assessment-operation"
+        },
+        "command": {
+          "enum": [
+            "start",
+            "status",
+            "recover",
+            "cancel"
+          ]
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "found": {
+          "const": false
+        },
+        "classification": {
+          "const": "absent"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "contract",
+        "kind",
+        "command",
+        "operation",
+        "found",
+        "classification",
+        "request",
+        "request_sha256",
+        "run_id",
+        "state",
+        "terminal",
+        "fence",
+        "worker",
+        "lease_expires_at_ms"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "contract": {
+          "const": "assessment-operation-v1"
+        },
+        "kind": {
+          "const": "assessment-operation"
+        },
+        "command": {
+          "enum": [
+            "start",
+            "status",
+            "recover",
+            "cancel"
+          ]
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "found": {
+          "const": true
+        },
+        "classification": {
+          "type": "string"
+        },
+        "request": {
+          "$ref": "assessment-operation-request.schema.json#/$defs/request"
+        },
+        "request_sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "run_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "state": {
+          "enum": [
+            "prepared",
+            "running",
+            "interrupted",
+            "recovering",
+            "completed",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "terminal": {
+          "type": "boolean"
+        },
+        "fence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "worker": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]*$"
+        },
+        "lease_expires_at_ms": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "prepared"
+            },
+            "classification": {
+              "const": "prepared"
+            },
+            "terminal": {
+              "const": false
+            },
+            "fence": {
+              "const": "0"
+            },
+            "worker": {
+              "const": ""
+            },
+            "lease_expires_at_ms": {
+              "const": "0"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "running"
+            },
+            "classification": {
+              "const": "in_progress"
+            },
+            "terminal": {
+              "const": false
+            },
+            "fence": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "worker": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9._:-]+$"
+            },
+            "lease_expires_at_ms": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "interrupted"
+            },
+            "classification": {
+              "const": "interrupted"
+            },
+            "terminal": {
+              "const": false
+            },
+            "fence": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "worker": {
+              "const": ""
+            },
+            "lease_expires_at_ms": {
+              "const": "0"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "recovering"
+            },
+            "classification": {
+              "const": "in_progress"
+            },
+            "terminal": {
+              "const": false
+            },
+            "fence": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "worker": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9._:-]+$"
+            },
+            "lease_expires_at_ms": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "completed"
+            },
+            "classification": {
+              "const": "completed"
+            },
+            "terminal": {
+              "const": true
+            },
+            "fence": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "worker": {
+              "const": ""
+            },
+            "lease_expires_at_ms": {
+              "const": "0"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "failed"
+            },
+            "classification": {
+              "const": "failed"
+            },
+            "terminal": {
+              "const": true
+            },
+            "fence": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "worker": {
+              "const": ""
+            },
+            "lease_expires_at_ms": {
+              "const": "0"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "cancelled"
+            },
+            "classification": {
+              "const": "cancelled"
+            },
+            "terminal": {
+              "const": true
+            },
+            "worker": {
+              "const": ""
+            },
+            "lease_expires_at_ms": {
+              "const": "0"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

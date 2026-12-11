@@ -58,6 +58,7 @@ provenance, and publish the release assets.
 ./bin/ada-quality project sync /absolute/path/to/projects --remove-missing
 ./bin/ada-quality policy init --profile ci
 ./bin/ada-quality policy profiles
+./bin/ada-quality assessment-operation capabilities
 ./bin/ada-quality policy effective --project 1 --profile ci --explain
 ./bin/ada-quality policy diff default ci
 ./bin/ada-quality policy impact default ci --tag ci --json

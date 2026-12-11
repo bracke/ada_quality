@@ -29,7 +29,11 @@ package body Ada_Quality.Schema_Catalog is
       new String'("policy-impact.schema.json"),
       new String'("regressions.schema.json"),
       new String'("artifact-signature.schema.json"),
-      new String'("trusted-keys.schema.json")];
+      new String'("trusted-keys.schema.json"),
+      new String'("assessment-operation-request.schema.json"),
+      new String'("assessment-operation-capabilities.schema.json"),
+      new String'("assessment-operation.schema.json"),
+      new String'("assessment-operation-error.schema.json")];
 
    function Name (Index : Schema_Index) return String is (Names (Index).all);
 end Ada_Quality.Schema_Catalog;

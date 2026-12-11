@@ -42,6 +42,8 @@ begin
 
    if Selected_Command = Ada_Quality.CLI_Metadata.Unknown_Command then
       raise Usage_Error with "unknown command: " & Command;
+   elsif Selected_Command = Ada_Quality.CLI_Metadata.Assessment_Operation_Command then
+      return Run_Operation (DB_Path, Policy_Path, Selected_Subcommand);
    elsif Ada_Quality.CLI_Metadata.Subcommand_Count (Command) > 0 and then
      Subcommand /= "" and then
      Selected_Subcommand = Ada_Quality.CLI_Metadata.Unknown_Subcommand
@@ -78,6 +80,8 @@ begin
          return Run_Project (Store, DB_Path, Selected_Subcommand);
       when Ada_Quality.CLI_Metadata.Assessment_Command =>
          return Run_Assessment (Store, DB_Path, Selected_Subcommand);
+      when Ada_Quality.CLI_Metadata.Assessment_Operation_Command =>
+         raise Program_Error with "operation command must use its dedicated protocol boundary";
       when Ada_Quality.CLI_Metadata.Check_Command =>
          return Run_Check (Store, Policy_Path);
       when Ada_Quality.CLI_Metadata.Scan_Command =>

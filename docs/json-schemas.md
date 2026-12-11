@@ -1,5 +1,10 @@
 # JSON schemas
 
+The assessment-operation request, capabilities, result and error schemas define the strict `assessment-operation-v1`
+machine service. Unknown members are rejected, every immutable binding is required, and unsigned 64-bit values use
+canonical decimal strings. Result classification is distinct from transport exit status and indicator compliance.
+See [the operation CLI contract](assessment-operation-cli.md).
+
 `assessment.schema.json` constrains a single report's identity, fingerprints, terminal state, exactly 33 results,
 measurements, findings, and executions. `assessment-batch.schema.json` defines the single-document result of
 `check --all --json`, including completed, reused, and interrupted project outcomes.

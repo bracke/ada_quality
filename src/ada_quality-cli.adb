@@ -583,6 +583,9 @@ package body Ada_Quality.CLI is
 
    function Run_Doctor (DB_Path, Policy_Path : String) return Natural is separate;
 
+   function Run_Operation
+     (DB_Path, Policy_Path : String; Subcommand : Subcommand_Id) return Natural is separate;
+
    function Run_Waiver_Audit (DB_Path, Policy_Path : String) return Natural is separate;
 
    function Run_Scan (DB_Path, Policy_Path : String) return Natural is separate;

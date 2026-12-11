@@ -1,5 +1,9 @@
 # CLI reference
 
+`assessment-operation capabilities/request/start/status/recover/cancel` exposes the strict JSON operation service.
+Its complete syntax, current-schema preflight, immutable bindings and result classes are documented in
+[assessment-operation-cli.md](assessment-operation-cli.md). Candidate execution remains unavailable.
+
 Commands are `project add/discover/list/show/enable/disable/remove/relocate/tag/untag/tags`,
 `check (--all|--project ID|--tag NAME) [--dry-run] [--json]`,
 `scan --project ID (--changed-file PATH|--files-from FILE|-) [--format text|json|sarif]`,

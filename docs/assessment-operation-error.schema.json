@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ada-quality/assessment-operation-error-v1.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "contract",
+    "kind",
+    "command",
+    "classification",
+    "code",
+    "message"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "contract": {
+      "const": "assessment-operation-v1"
+    },
+    "kind": {
+      "const": "assessment-operation-error"
+    },
+    "command": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 128
+    },
+    "classification": {
+      "const": "error"
+    },
+    "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    }
+  },
+  "additionalProperties": false
+}

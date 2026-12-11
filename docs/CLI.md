@@ -19,6 +19,12 @@ ada-quality assessment show RUN_REF [--format text|json|sarif|junit|html] [--out
 ada-quality assessment diff BASELINE_REF CURRENT_REF [--format text|json]
 ada-quality assessment alias NAME RUN_ID
 ada-quality assessment aliases [RUN_REF] [--format text|json]
+ada-quality assessment-operation capabilities
+ada-quality assessment-operation request --project ID --operation ID --attempt ID [--output FILE]
+ada-quality assessment-operation start --request FILE --worker ID
+ada-quality assessment-operation status --operation ID
+ada-quality assessment-operation recover --operation ID --worker ID
+ada-quality assessment-operation cancel --operation ID --worker ID --fence TOKEN --reason TEXT
 ada-quality status [--only unhealthy|stale|regressed] [--since TIME] [--json]
 ada-quality findings [--project ID] [--indicator ID] [--severity LEVEL] [--path TEXT]
                      [--since TIME] [--until TIME] [--format text|json|sarif]
@@ -52,6 +58,11 @@ ada-quality completion bash|zsh|fish
 
 Global options are `--database PATH`, `--policy PATH`, `--error-format text|json`, `--no-color`, and `--color never`. Environment variables
 `ADA_QUALITY_DATABASE` and `ADA_QUALITY_POLICY` provide defaults. JSON never contains ANSI styling.
+
+Assessment-operation commands use the strict `assessment-operation-v1` JSON protocol, including command-bound JSON
+errors on stderr. Request generation derives owner bindings without allocation; start/recover retain the original
+request and run. The service requires schema 8 and refuses implicit migration. Lifecycle completion does not assert
+indicator compliance. See [the full operation contract](assessment-operation-cli.md) for wire schemas and exit classes.
 
 Read commands accept `--output FILE`. Collection views accept `--limit N`, `--offset N`, and `--cursor TOKEN`;
 JSON page metadata includes the total, offset, limit, snapshot, and next cursor. Snapshot-bound v2 cursors keep
