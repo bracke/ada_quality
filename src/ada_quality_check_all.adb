@@ -116,7 +116,11 @@ begin
         Project_Tools.Files.Value_Of (Coverage_Path, "source_fingerprint");
       Current : constant String := Ada_Quality.Checks.Source_Fingerprint (Root);
    begin
-      if Ada_Quality.Bounded_Files.Read
+      if not Project_Tools.Files.File_Exists (Coverage_Path) or else
+        not Project_Tools.Files.File_Exists (Project_Tools.Files.Join (Evidence_Root, "gcov-stability.txt"))
+      then
+         raise Coverage_Stale with "coverage evidence is stale: the current producer has not published both files";
+      elsif Ada_Quality.Bounded_Files.Read
         (Coverage_Path, Ada_Quality.Resource_Limits.Maximum_File_Bytes) /=
         Ada_Quality.Bounded_Files.Read
           (Project_Tools.Files.Join (Evidence_Root, "gcov-stability.txt"),
