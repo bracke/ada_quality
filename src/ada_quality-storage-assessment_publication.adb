@@ -1,11 +1,13 @@
 with Ada.Strings.Unbounded;
 with Ada_Quality.Persistence;
 with Database.Status;
+with Ada_Quality.Assessment_Operations;
 
 package body Ada_Quality.Storage.Assessment_Publication is
    use Ada.Strings.Unbounded;
    use Ada_Quality.Persistence;
    use Ada_Quality.Types;
+   use type Ada_Quality.Assessment_Operations.Assessment_Scope;
 
    procedure Write_Within
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
@@ -57,6 +59,11 @@ package body Ada_Quality.Storage.Assessment_Publication is
                raise Storage_Error with "assessment publication requires a running record";
             elsif Run_Row.Parent_Id /= Value.Project_Id then
                raise Storage_Error with "assessment publication project does not own the running record";
+            elsif S (Run_Row.Kind) /=
+              (if Value.Scope = Ada_Quality.Assessment_Operations.Candidate_Source
+               then "candidate-assessment-v1" else "assessment")
+            then
+               raise Storage_Error with "assessment publication cannot change its persisted source scope";
             end if;
             Run_Row.State := WW (Assessment_Status_Image (Value.Status));
             Run_Row.Payload :=

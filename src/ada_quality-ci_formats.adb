@@ -1,9 +1,11 @@
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
+with Ada_Quality.Assessment_Operations;
 with Jsonlib.Documents;
 with Jsonlib.Serializers;
 
 package body Ada_Quality.CI_Formats is
+   use type Ada_Quality.Assessment_Operations.Assessment_Scope;
    use Ada.Strings.Unbounded;
    use Ada_Quality.Types;
    use Jsonlib.Documents;
@@ -110,6 +112,9 @@ package body Ada_Quality.CI_Formats is
    is
       Findings : Finding_Vectors.Vector;
    begin
+      if Item.Scope /= Ada_Quality.Assessment_Operations.Registered_Source then
+         raise Constraint_Error with "registered SARIF cannot erase candidate scope";
+      end if;
       for Indicator_Result of Item.Results loop
          for Finding of Indicator_Result.Findings loop
             Findings.Append (Finding);
@@ -143,6 +148,9 @@ package body Ada_Quality.CI_Formats is
       function Image (Value : Natural) return String is
         (Ada.Strings.Fixed.Trim (Natural'Image (Value), Ada.Strings.Both));
    begin
+      if Item.Scope /= Ada_Quality.Assessment_Operations.Registered_Source then
+         raise Constraint_Error with "registered JUnit cannot erase candidate scope";
+      end if;
       for R of Item.Results loop
          if R.Execution = Not_Applicable or else R.Compliance = Not_Applicable then
             Skipped := Skipped + 1;

@@ -1,5 +1,6 @@
 with "database";
 with "cryptolib";
+with "hostkit";
 with "project_tools";
 with "jsonlib";
 with "terminal_styles";
@@ -9,6 +10,7 @@ with "regexp";
 project Ada_Quality is
    Database_Root := external ("DATABASE_ALIRE_PREFIX", "../database");
    Cryptolib_Root := external ("CRYPTOLIB_ALIRE_PREFIX", "../cryptolib");
+   Hostkit_Root := external ("HOSTKIT_ALIRE_PREFIX", "../hostkit");
    Project_Tools_Root := external ("PROJECT_TOOLS_ALIRE_PREFIX", "../project_tools");
    Jsonlib_Root := external ("JSONLIB_ALIRE_PREFIX", "../jsonlib");
    Terminal_Styles_Root := external ("TERMINAL_STYLES_ALIRE_PREFIX", "../terminal_styles");
@@ -42,7 +44,7 @@ project Ada_Quality is
 
    package Documentation is
       for Excluded_Project_Files use
-        (Database_Root & "/database.gpr", Cryptolib_Root & "/cryptolib.gpr",
+        (Database_Root & "/database.gpr", Cryptolib_Root & "/cryptolib.gpr", Hostkit_Root & "/hostkit.gpr",
          Project_Tools_Root & "/project_tools.gpr", Jsonlib_Root & "/jsonlib.gpr",
          Terminal_Styles_Root & "/terminal_styles.gpr", Messages_Root & "/messages.gpr",
          I18n_Root & "/i18n.gpr", Regexp_Root & "/regexp.gpr");

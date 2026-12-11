@@ -86,33 +86,29 @@ separate (Ada_Quality.Reporting)
                      (if Decoded.Finished_At.Present
                       then (Present => True, Value => Decoded.Finished_At.Value)
                       else (Present => False)),
-                   Format => (if Decoded.Lossless then Lossless_Evidence else Legacy_Evidence)));
+                   Format => (if Decoded.Lossless then Lossless_Evidence else Legacy_Evidence),
+                   Candidate_Source => S (Row.Kind) = "candidate-assessment-v1"));
                Item.Run_Index.Insert (Row.Id, Item.All_Runs.Last_Index);
-               if not Item.Project_Runs.Contains (Row.Parent_Id) then
-                  Item.Project_Runs.Insert
-                    (Row.Parent_Id, History_Position_Vectors.Empty_Vector);
-               end if;
-               Item.Project_Runs.Reference (Row.Parent_Id).Append
-                 (Item.All_Runs.Last_Index);
-               declare
-                  History_Row : constant Ada_Quality.History_Data.History_Item :=
-                    (Id => Row.Id, Project_Id => Row.Parent_Id, Status => To_Unbounded_String (S (Row.State)),
-                     Summary => To_Unbounded_String (Payload),
-                     Source_Fingerprint => Decoded.Source_Fingerprint,
-                     Policy_Fingerprint => Decoded.Policy_Fingerprint,
-                     Toolchain_Fingerprint => Decoded.Toolchain_Fingerprint);
-               begin
-                  Item.Payloads.Append (History_Row);
-                  if not Item.Project_Histories.Contains (Row.Parent_Id) then
-                     Item.Project_Histories.Insert (Row.Parent_Id, History_Position_Vectors.Empty_Vector);
+               if S (Row.Kind) = "assessment" then
+                  if not Item.Project_Runs.Contains (Row.Parent_Id) then
+                     Item.Project_Runs.Insert (Row.Parent_Id, History_Position_Vectors.Empty_Vector);
                   end if;
+                  Item.Project_Runs.Reference (Row.Parent_Id).Append (Item.All_Runs.Last_Index);
                   declare
-                     Positions : History_Position_Vectors.Vector renames
-                       Item.Project_Histories.Reference (Row.Parent_Id);
+                     History_Row : constant Ada_Quality.History_Data.History_Item :=
+                       (Id => Row.Id, Project_Id => Row.Parent_Id, Status => To_Unbounded_String (S (Row.State)),
+                        Summary => To_Unbounded_String (Payload),
+                        Source_Fingerprint => Decoded.Source_Fingerprint,
+                        Policy_Fingerprint => Decoded.Policy_Fingerprint,
+                        Toolchain_Fingerprint => Decoded.Toolchain_Fingerprint);
                   begin
-                     Positions.Append (Item.Payloads.Last_Index);
+                     Item.Payloads.Append (History_Row);
+                     if not Item.Project_Histories.Contains (Row.Parent_Id) then
+                        Item.Project_Histories.Insert (Row.Parent_Id, History_Position_Vectors.Empty_Vector);
+                     end if;
+                     Item.Project_Histories.Reference (Row.Parent_Id).Append (Item.Payloads.Last_Index);
                   end;
-               end;
+               end if;
                Item.Details.Insert (Row.Id, (others => <>));
             end;
          end loop;

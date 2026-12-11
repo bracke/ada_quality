@@ -3,6 +3,9 @@ function Publish (Item : in out Store; Value : Assessment) return Positive is
    Run_Id : Positive := 1;
    Tx : Database.Transactions.Transaction;
 begin
+   if Value.Scope /= Ada_Quality.Assessment_Operations.Registered_Source then
+      raise Storage_Error with "candidate evidence requires its fenced candidate operation";
+   end if;
    if Value.Id /= 0 and then Ada_Quality.Storage.Operations.Is_Managed_Run (Item, Positive (Value.Id)) then
       raise Storage_Error with "operation-owned assessments require fenced operation publication";
    end if;

@@ -5,6 +5,7 @@ with Ada_Quality.Finding_Identity;
 package body Ada_Quality.Types is
    use Ada.Strings.Unbounded;
    use type Ada.Containers.Count_Type;
+   use type Assessment_Operations.Assessment_Scope;
 
    package Finding_Key_Sets is new Ada.Containers.Ordered_Sets
      (Element_Type => Unbounded_String,
@@ -124,35 +125,53 @@ package body Ada_Quality.Types is
    function Result_Is_Publishable (Item : Indicator_Result) return Boolean is
      (Is_Valid (Item) and then Execution_Is_Terminal (Item.Execution));
 
+   function Scope_Is_Valid (Item : Assessment) return Boolean is
+      Parsed : Assessment_Operations.Manifest_Digest;
+   begin
+      if Item.Scope = Assessment_Operations.Registered_Source then
+         return Length (Item.Scope_Identity) = 0 and then
+           not Assessment_Operations.Is_Present (Item.Candidate_Manifest);
+      end if;
+      return Assessment_Operations.Parse_Manifest_Digest (To_String (Item.Scope_Identity), Parsed)
+        and then Assessment_Operations.Is_Present (Item.Candidate_Manifest);
+   end Scope_Is_Valid;
+
+   function Header_Is_Valid (Item : Assessment) return Boolean is
+     (Item.Project_Id > 0 and then Item.Status /= Assessment_Running and then
+      Item.Results.Length = Ada.Containers.Count_Type (Indicator_Count'Last) and then
+      Fingerprint_Is_Valid (To_String (Item.Source_Fingerprint)) and then
+      Fingerprint_Is_Valid (To_String (Item.Policy_Fingerprint)) and then
+      Fingerprint_Is_Valid (To_String (Item.Toolchain_Fingerprint)) and then Scope_Is_Valid (Item) and then
+      (for all Execution of Item.Executions => Execution_Is_Valid (Execution)));
+
+   function Findings_Are_Valid (Result : Indicator_Result; Keys : in out Finding_Key_Sets.Set) return Boolean is
+   begin
+      for Finding of Result.Findings loop
+         if Finding.Indicator /= Result.Indicator or else
+           not Ada_Quality.Finding_Identity.Matches
+             (To_String (Finding.Fingerprint), Finding.Indicator, To_String (Finding.Rule),
+              To_String (Finding.Relative_Path), To_String (Finding.Message)) or else
+           Keys.Contains (Finding.Fingerprint)
+         then
+            return False;
+         end if;
+         Keys.Insert (Finding.Fingerprint);
+      end loop;
+      return True;
+   end Findings_Are_Valid;
+
    function Is_Publishable (Item : Assessment) return Boolean is
       Seen : array (Indicator_Id) of Boolean := [others => False];
       Finding_Keys : Finding_Key_Sets.Set;
    begin
-      if Item.Project_Id = 0 or else Item.Status = Assessment_Running or else
-        Item.Results.Length /= Ada.Containers.Count_Type (Indicator_Count'Last) or else
-        not Fingerprint_Is_Valid (To_String (Item.Source_Fingerprint)) or else
-        not Fingerprint_Is_Valid (To_String (Item.Policy_Fingerprint)) or else
-        not Fingerprint_Is_Valid (To_String (Item.Toolchain_Fingerprint)) or else
-        (for some Execution of Item.Executions => not Execution_Is_Valid (Execution))
-      then
-         return False;
-      end if;
+      if not Header_Is_Valid (Item) then return False; end if;
       for Result of Item.Results loop
-         if Seen (Result.Indicator) or else not Result_Is_Publishable (Result) then
+         if Seen (Result.Indicator) or else not Result_Is_Publishable (Result)
+           or else not Findings_Are_Valid (Result, Finding_Keys)
+         then
             return False;
          end if;
          Seen (Result.Indicator) := True;
-         for Finding of Result.Findings loop
-            if Finding.Indicator /= Result.Indicator or else
-              not Ada_Quality.Finding_Identity.Matches
-                (To_String (Finding.Fingerprint), Finding.Indicator, To_String (Finding.Rule),
-                 To_String (Finding.Relative_Path), To_String (Finding.Message)) or else
-              Finding_Keys.Contains (Finding.Fingerprint)
-            then
-               return False;
-            end if;
-            Finding_Keys.Insert (Finding.Fingerprint);
-         end loop;
       end loop;
       return (for all Id in Indicator_Id => Seen (Id));
    end Is_Publishable;

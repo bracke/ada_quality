@@ -358,6 +358,9 @@ package body Ada_Quality.CLI is
         Ada_Quality.Reporting.Project (Session, Stored.Run.Project_Id);
       Result  : Assessment;
    begin
+      if Stored.Run.Candidate_Source then
+         raise Usage_Error with "registered assessment commands cannot erase candidate scope";
+      end if;
       Result.Id := Stored.Run.Id;
       Result.Project_Id := Stored.Run.Project_Id;
       Result.Project_Path := Project.Path;

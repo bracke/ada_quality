@@ -26,6 +26,7 @@ with Ada_Quality.CI_Formats;
 with Ada_Quality.Evaluation;
 with Ada_Quality.Finding_Identity;
 with Ada_Quality.Checks;
+with Ada_Quality.Candidate_Sources.Testing;
 with Ada_Quality.CLI;
 with Ada_Quality.CLI_Arguments;
 with Ada_Quality.CLI_Changed_Files;
@@ -114,7 +115,8 @@ package body Ada_Quality_Test_Suite is
 
    type Test_Kind is
      (Registry_Test, Coverage_Test, Assessment_Operations_Test, Operation_Records_Test, Operation_Persistence_Test,
-      Operation_Execution_Test, Operation_Protocol_Test, Operation_CLI_Test, Status_Test, Policy_Test, JSON_Test,
+      Operation_Execution_Test, Operation_Protocol_Test, Operation_CLI_Test, Candidate_Assessment_Test,
+      Status_Test, Policy_Test, JSON_Test,
       JSON_Administrative_Test, JSON_Schema_Test,
       Storage_Test, Storage_Transfer_Test, Storage_Merge_Test, Execution_Test,
       Applicability_Test, Source_Analysis_Test, Integrity_Test, Symlink_Test,
@@ -166,6 +168,7 @@ package body Ada_Quality_Test_Suite is
       Operation_Execution_Test => Run_Operation_Execution_Test'Access,
       Operation_Protocol_Test => Ada_Quality_Operation_Protocol_Tests.Run'Access,
       Operation_CLI_Test => Ada_Quality_Operation_CLI_Tests.Run'Access,
+      Candidate_Assessment_Test => Ada_Quality.Candidate_Sources.Testing.Check'Access,
       Status_Test => Run_Status_Test'Access,
       Policy_Test => Run_Policy_Test'Access,
       JSON_Test => Run_JSON_Test'Access,

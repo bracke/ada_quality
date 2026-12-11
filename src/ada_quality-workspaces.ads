@@ -1,6 +1,7 @@
 with Ada.Strings.Unbounded;
 with Ada_Quality.Temporary_Directories;
 with Project_Tools.Files;
+with Ada_Quality.Candidate_Sources;
 
 --  Symlink-safe isolated staging for projects and recursive local dependencies.
 package Ada_Quality.Workspaces is
@@ -16,6 +17,13 @@ package Ada_Quality.Workspaces is
    --  @param Item Workspace to initialize.
    --  @param Source Project root to stage.
    --  @param Identity Human-readable invocation identity used only as a name prefix.
+
+   procedure Prepare_Candidate
+     (Item : in out Workspace; Value : Candidate_Sources.View; Identity : String);
+   --  Stage immutable candidate files with local pins resolved in their registered project context.
+   --  @param Item Workspace to initialize.
+   --  @param Value Validated native source subject.
+   --  @param Identity Invocation identity used only as a name prefix.
 
    procedure Cleanup (Item : in out Workspace);
    --  Remove the private staged tree.
@@ -37,9 +45,12 @@ package Ada_Quality.Workspaces is
    --  @param Item Workspace to inspect.
    --  @return True while Item is active.
 
-   function Source_Closure (Source : String) return Project_Tools.Files.Path_List;
+   function Source_Closure
+     (Source : String; Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate)
+      return Project_Tools.Files.Path_List;
    --  Inspect the same bounded local-pin graph used by staging, without copying project files.
    --  @param Source Existing canonical project root.
+   --  @param Candidate Optional immutable overlay; dependency paths retain their registered context.
    --  @return Unique original crate roots, including Source, in traversal order.
 
 private

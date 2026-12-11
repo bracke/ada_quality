@@ -135,6 +135,9 @@ is
         or else Value.Source_Fingerprint /= Current.Request.Source_Fingerprint
         or else Value.Policy_Fingerprint /= Current.Request.Policy_Fingerprint
         or else Value.Toolchain_Fingerprint /= Current.Request.Toolchain_Fingerprint
+        or else Value.Scope /= Current.Request.Scope
+        or else Value.Scope_Identity /= Current.Request.Scope_Identity
+        or else Value.Candidate_Manifest /= Current.Request.Candidate_Manifest
       then
          raise Operation_Conflict with "assessment does not match the operation's exact immutable bindings";
       end if;

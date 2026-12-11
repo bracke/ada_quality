@@ -406,7 +406,9 @@ package body Ada_Quality.Reporting is
    begin
       Require_Open (Item);
       if Project_Id = 0 then
-         return Item.All_Runs;
+         for Run of Item.All_Runs loop
+            if not Run.Candidate_Source then Result.Append (Run); end if;
+         end loop;
       elsif Item.Project_Runs.Contains (Project_Id) then
          for Position of Item.Project_Runs.Element (Project_Id) loop
             Result.Append (Item.All_Runs (Position));
@@ -434,35 +436,7 @@ package body Ada_Quality.Reporting is
       Project_Id : Natural := 0;
       Descending : Boolean := False;
       Process    : not null access procedure (Run : Run_Record))
-   is
-      procedure Visit_Positions (Positions : History_Position_Vectors.Vector) is
-      begin
-         if Descending then
-            for Index in reverse Positions.First_Index .. Positions.Last_Index loop
-               Process (Item.All_Runs (Positions (Index)));
-            end loop;
-         else
-            for Position of Positions loop
-               Process (Item.All_Runs (Position));
-            end loop;
-         end if;
-      end Visit_Positions;
-   begin
-      Require_Open (Item);
-      if Project_Id > 0 then
-         if Item.Project_Runs.Contains (Project_Id) then
-            Visit_Positions (Item.Project_Runs.Element (Project_Id));
-         end if;
-      elsif Descending then
-         for Index in reverse Item.All_Runs.First_Index .. Item.All_Runs.Last_Index loop
-            Process (Item.All_Runs (Index));
-         end loop;
-      else
-         for Run_Item of Item.All_Runs loop
-            Process (Run_Item);
-         end loop;
-      end if;
-   end Visit_Runs;
+   is separate;
 
    function Evidence_Run
      (Item : Session; Run_Id : Positive; Allow_Terminal : Boolean) return Run_Record
@@ -587,7 +561,7 @@ package body Ada_Quality.Reporting is
          raise Reporting_Error with "assessment not found:" & Natural'Image (Run_Id);
       end if;
       for Run of Item.All_Runs loop
-         if Run_Id = 0 or else Run.Id = Run_Id then
+         if not Run.Candidate_Source and then (Run_Id = 0 or else Run.Id = Run_Id) then
             declare
                Group : Detail_Group renames Item.Details.Constant_Reference (Run.Id);
             begin
@@ -612,6 +586,8 @@ package body Ada_Quality.Reporting is
          begin
             if not Item.Run_Index.Contains (Id) then
                raise Reporting_Error with "assessment not found: " & Reference;
+            elsif Item.All_Runs (Item.Run_Index.Element (Id)).Candidate_Source then
+               raise Reporting_Error with "registered assessment reference identifies candidate evidence";
             end if;
             return Id;
          end;
@@ -753,7 +729,9 @@ package body Ada_Quality.Reporting is
          raise Integrity_Error with "selected assessment is absent from project history";
       end Find_Run;
    begin
-      if Baseline_Run.Project_Id /= Current_Run.Project_Id then
+      if Baseline_Run.Candidate_Source or else Current_Run.Candidate_Source then
+         raise Reporting_Error with "registered comparisons cannot include candidate evidence";
+      elsif Baseline_Run.Project_Id /= Current_Run.Project_Id then
          raise Reporting_Error with "selected assessments belong to different projects";
       elsif Baseline_Id >= Current_Id then
          raise Reporting_Error with "baseline assessment must precede current assessment";
@@ -822,7 +800,9 @@ package body Ada_Quality.Reporting is
    begin
       Require_Open (Item);
       for Run of Item.All_Runs loop
-         if Run.State = Assessment_Completed and then (Project_Id = 0 or else Run.Project_Id = Project_Id) then
+         if not Run.Candidate_Source and then Run.State = Assessment_Completed
+           and then (Project_Id = 0 or else Run.Project_Id = Project_Id)
+         then
             declare
                Group : Detail_Group renames Item.Details.Constant_Reference (Run.Id);
             begin
@@ -839,7 +819,7 @@ package body Ada_Quality.Reporting is
       Result : Ada_Quality.History_Data.Detail_Vectors.Vector;
    begin
       Require_Open (Item);
-      for Run of Item.All_Runs loop
+      for Run of Runs (Item) loop
          declare
             Group : Detail_Group renames Item.Details.Constant_Reference (Run.Id);
          begin
@@ -853,7 +833,7 @@ package body Ada_Quality.Reporting is
       Result : Ada_Quality.History_Data.Detail_Vectors.Vector;
    begin
       Require_Open (Item);
-      for Run of Item.All_Runs loop
+      for Run of Runs (Item) loop
          declare
             Group : Detail_Group renames Item.Details.Constant_Reference (Run.Id);
          begin
@@ -867,7 +847,7 @@ package body Ada_Quality.Reporting is
       Result : Ada_Quality.History_Data.Detail_Vectors.Vector;
    begin
       Require_Open (Item);
-      for Run of Item.All_Runs loop
+      for Run of Runs (Item) loop
          declare
             Group : Detail_Group renames Item.Details.Constant_Reference (Run.Id);
          begin
@@ -881,7 +861,7 @@ package body Ada_Quality.Reporting is
       Result : Execution_Vectors.Vector;
    begin
       Require_Open (Item);
-      for Run of Item.All_Runs loop
+      for Run of Runs (Item) loop
          declare
             Group : Detail_Group renames Item.Details.Constant_Reference (Run.Id);
          begin
@@ -895,7 +875,7 @@ package body Ada_Quality.Reporting is
       Result : Ada_Quality.History_Data.Detail_Vectors.Vector;
    begin
       Require_Open (Item);
-      for Run of Item.All_Runs loop
+      for Run of Runs (Item) loop
          declare
             Group : Detail_Group renames Item.Details.Constant_Reference (Run.Id);
          begin

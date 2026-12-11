@@ -18,11 +18,27 @@ package body Ada_Quality.Workspaces is
 
    procedure Traverse
      (Item : in out Workspace; Source : String; Identity : String;
-      Copy_Sources : Boolean; Sources : out Path_Vectors.Vector) is
+      Copy_Sources : Boolean; Sources : out Path_Vectors.Vector;
+      Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate) is
       Canonical_Source : constant String := Ada.Directories.Full_Name (Source);
+      Has_Candidate : constant Boolean := Candidate_Sources.Identity (Candidate)'Length > 0;
       Seen : Path_Vectors.Vector;
       Copied_Files : Natural := 0;
       Copied_Bytes : Ada.Directories.File_Size := 0;
+
+      function Candidate_Path (Original : String) return String is
+      begin
+         if Has_Candidate and then Original = Canonical_Source then
+            return Candidate_Sources.Source_Path (Candidate);
+         elsif Has_Candidate and then Original'Length > Canonical_Source'Length
+           and then Original (Original'First .. Original'First + Canonical_Source'Length - 1) = Canonical_Source
+           and then Original (Original'First + Canonical_Source'Length) = '/'
+         then
+            return Candidate_Sources.Source_Path (Candidate)
+              & Original (Original'First + Canonical_Source'Length .. Original'Last);
+         end if;
+         return Original;
+      end Candidate_Path;
 
       procedure Account_File (Path : String) is
          Size : constant Ada.Directories.File_Size := Ada.Directories.Size (Path);
@@ -531,13 +547,37 @@ package body Ada_Quality.Workspaces is
          Pin_Depth : Positive)
       is
          Canonical  : constant String := Ada.Directories.Full_Name (From);
-         Repository : constant String := Repository_Root (Canonical);
-         Copy_From  : constant String := (if Repository'Length = 0 then Canonical else Repository);
+         Source_Path : constant String := Candidate_Path (Canonical);
+         Repository : constant String :=
+           (if Has_Candidate and then Source_Path /= Canonical then "" else Repository_Root (Canonical));
+         Copy_From  : constant String := (if Repository'Length = 0 then Source_Path else Repository);
          Copy_Into  : constant String :=
            (if Repository'Length = 0 then Into
             else Staged_Repository_Root (Repository, Canonical, Into));
-         Manifest   : constant String := Project_Tools.Files.Join (Canonical, "alire.toml");
+         Manifest   : constant String := Project_Tools.Files.Join (Source_Path, "alire.toml");
          Lockfile   : constant String := Project_Tools.Files.Join (Canonical, "alire/alire.lock");
+
+         procedure Copy_Lock is
+         begin
+            if not Project_Tools.Files.File_Exists (Lockfile) then return; end if;
+            if Project_Tools.Links.Is_Link (Canonical & "/alire") or else Project_Tools.Links.Is_Link (Lockfile) then
+               raise Workspace_Error with "linked candidate dependency lock rejected";
+            end if;
+            Account_File (Lockfile);
+            Ada.Directories.Create_Path (Into & "/alire");
+            Ada.Directories.Copy_File (Lockfile, Into & "/alire/alire.lock", Form => "mode=overwrite");
+         end Copy_Lock;
+
+         procedure Copy_Files is
+         begin
+            if Has_Candidate and then Canonical = Canonical_Source then
+               Ada.Directories.Create_Path (Into);
+               Candidate_Sources.Copy_Into (Candidate, Into);
+            elsif not Project_Tools.Files.Exists (Copy_Into) then
+               Copy_Tree (Copy_From, Copy_Into, 1);
+            end if;
+            if Has_Candidate then Copy_Lock; end if;
+         end Copy_Files;
       begin
          if Seen_Before (Canonical) then
             if Copy_Sources and then not Project_Tools.Files.Exists (Copy_Into) then
@@ -549,9 +589,7 @@ package body Ada_Quality.Workspaces is
             raise Workspace_Error with "local pin graph exceeds maximum crate count";
          end if;
          Seen.Append (To_Unbounded_String (Canonical));
-         if Copy_Sources and then not Project_Tools.Files.Exists (Copy_Into) then
-            Copy_Tree (Copy_From, Copy_Into, 1);
-         end if;
+         if Copy_Sources then Copy_Files; end if;
          if Project_Tools.Files.File_Exists (Manifest) then
             Copy_Pins (Canonical, Into, Manifest, Pin_Depth);
          end if;
@@ -563,6 +601,9 @@ package body Ada_Quality.Workspaces is
       Cleanup (Item);
       if Project_Tools.Links.Is_Link (Source) then
          raise Workspace_Error with "symbolic project root rejected during dependency traversal";
+      end if;
+      if Has_Candidate and then Candidate_Sources.Registered_Path (Candidate) /= Canonical_Source then
+         raise Workspace_Error with "candidate staging context does not match the registered project";
       end if;
       Ada_Quality.Temporary_Directories.Create (Item.Scratch, "ada-quality-stage-" & Identity);
       declare
@@ -586,11 +627,30 @@ package body Ada_Quality.Workspaces is
       Traverse (Item, Source, Identity, True, Sources);
    end Prepare;
 
-   function Source_Closure (Source : String) return Project_Tools.Files.Path_List is
+   procedure Prepare_Candidate
+     (Item : in out Workspace; Value : Candidate_Sources.View; Identity : String)
+   is
+      Sources : Path_Vectors.Vector;
+   begin
+      if Candidate_Sources.Identity (Value)'Length = 0 then
+         raise Workspace_Error with "candidate staging requires immutable source evidence";
+      end if;
+      Traverse (Item, Candidate_Sources.Registered_Path (Value), Identity, True, Sources, Value);
+      Candidate_Sources.Verify_Staged (Value, Path (Item));
+   exception
+      when others =>  --  AQ: audited exception boundary
+         Cleanup (Item);
+         raise;
+   end Prepare_Candidate;
+
+   function Source_Closure
+     (Source : String; Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate)
+      return Project_Tools.Files.Path_List
+   is
       Item : Workspace;
       Sources : Path_Vectors.Vector;
    begin
-      Traverse (Item, Source, "dependency-inspection", False, Sources);
+      Traverse (Item, Source, "dependency-inspection", False, Sources, Candidate);
       declare
          Result : Project_Tools.Files.Path_List (1 .. Natural (Sources.Length));
       begin

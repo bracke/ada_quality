@@ -99,7 +99,8 @@ procedure Run_Operation_Execution_Test is
       begin
          State := E.Execute (Store, Request, Worker, Value);
          while not Observer'Terminated loop delay 0.01; end loop;
-         Assert (Observation.Passed, "real child execution did not retain and renew its live ownership fence");
+         Assert (Observation.Passed, "real child execution did not retain and renew its live ownership fence; final="
+                 & O.Image (State.State) & "; fence=" & State.Fence'Image);
       end;
       Assert (State.State = O.Completed,
               "existing assessment engine did not publish its complete outcome: " & O.Image (State.State));

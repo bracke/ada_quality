@@ -8,28 +8,43 @@ package body Ada_Quality.Operation_Execution is
    use Ada.Strings.Unbounded;
    use type O.Operation_State;
    use type O.Validation_Code;
+   use type O.Assessment_Scope;
    package S renames Storage.Operations;
 
-   function Bind_Request
+   function Bind_Subject
      (Item : in out Storage.Store; Operation : O.Operation_Id; Project : Positive;
-      Value : Policy.Quality_Policy; Attempt : String) return O.Assessment_Request
+      Value : Policy.Quality_Policy; Attempt : String;
+      Source : Candidate_Sources.View := Candidate_Sources.No_Candidate) return O.Assessment_Request
    is
       Registered : constant Storage.Project_Info := Storage.Registry.Project (Item, Project);
       Root : constant String := To_String (Registered.Path);
       Request : O.Assessment_Request;
+      Is_Candidate : constant Boolean := Candidate_Sources.Identity (Source)'Length > 0;
    begin
       if not Registered.Enabled or else Registered.Removed then
          raise O.Invalid_Request with "assessment requires an enabled registered project";
+      end if;
+      if Is_Candidate and then
+        (Candidate_Sources.Registered_Path (Source) /= Root or else not Candidate_Sources.Is_Current (Source))
+      then
+         raise O.Invalid_Request with "candidate does not bind the exact current registered project";
       end if;
       Request.Operation := Operation;
       Request.Database_Identity := To_Unbounded_String (S.Database_Identity (Item));
       Request.Project := O.Project_Id (Project);
       Request.Project_Path := Registered.Path;
-      Request.Source_Fingerprint := To_Unbounded_String (Checks.Source_Fingerprint (Root));
+      if Is_Candidate then
+         Request.Scope := O.Candidate_Source;
+         Request.Scope_Identity := To_Unbounded_String (Candidate_Sources.Identity (Source));
+         Request.Candidate_Manifest := Candidate_Sources.Manifest (Source);
+      end if;
+      Request.Source_Fingerprint := To_Unbounded_String
+        (if Is_Candidate then Candidate_Sources.Fingerprint (Source) else Checks.Source_Fingerprint (Root));
       Request.Policy_Fingerprint := To_Unbounded_String (Policy.Fingerprint (Value));
       Request.Toolchain_Fingerprint := To_Unbounded_String (Checks.Current_Toolchain_Fingerprint (Root));
-      Request.Dependency_Fingerprint := To_Unbounded_String (Operation_Inputs.Dependencies (Root));
-      Request.Profile_Fingerprint := To_Unbounded_String (Operation_Inputs.Profile (Value));
+      Request.Dependency_Fingerprint := To_Unbounded_String (Operation_Inputs.Dependencies (Root, Source));
+      Request.Profile_Fingerprint := To_Unbounded_String
+        (if Is_Candidate then Operation_Inputs.Candidate_Profile (Value, Source) else Operation_Inputs.Profile (Value));
       Request.Attempt_Identity := To_Unbounded_String (Attempt);
       declare
          Validation : constant O.Validation_Result := O.Validate (Request);
@@ -39,13 +54,31 @@ package body Ada_Quality.Operation_Execution is
          end if;
       end;
       return Request;
-   end Bind_Request;
+   end Bind_Subject;
 
-   function Execute
-     (Item : in out Storage.Store; Request : O.Assessment_Request; Worker : O.Worker_Id;
-      Value : Policy.Quality_Policy) return S.Snapshot
+   function Bind_Request
+     (Item : in out Storage.Store; Operation : O.Operation_Id; Project : Positive;
+      Value : Policy.Quality_Policy; Attempt : String) return O.Assessment_Request
+   is (Bind_Subject (Item, Operation, Project, Value, Attempt));
+
+   function Bind_Candidate_Request
+     (Item : in out Storage.Store; Operation : O.Operation_Id; Project : Positive;
+      Source : Candidate_Sources.View; Value : Policy.Quality_Policy; Attempt : String)
+      return O.Assessment_Request
    is
-      Current : S.Snapshot := S.Prepare (Item, Request);
+   begin
+      if Candidate_Sources.Identity (Source)'Length = 0 then
+         raise O.Invalid_Request with "candidate request requires complete immutable source evidence";
+      end if;
+      return Bind_Subject (Item, Operation, Project, Value, Attempt, Source);
+   end Bind_Candidate_Request;
+
+   function Execute_Subject
+     (Item : in out Storage.Store; Request : O.Assessment_Request; Worker : O.Worker_Id;
+      Value : Policy.Quality_Policy; Source : Candidate_Sources.View) return S.Snapshot
+   is
+      Current : S.Snapshot :=
+        (if Request.Scope = O.Candidate_Source then S.Prepare_Candidate (Item, Request) else S.Prepare (Item, Request));
 
       function Assess_Owned return S.Snapshot is
          Owned_Fence : constant O.Fencing_Token := Current.Fence;
@@ -101,7 +134,7 @@ package body Ada_Quality.Operation_Execution is
             Registered : constant Storage.Project_Info := Storage.Registry.Project (Item, Positive (Request.Project));
          begin
             return Registered.Enabled and then not Registered.Removed and then Registered.Path = Request.Project_Path
-              and then Operation_Inputs.Match (Request, Value);
+              and then Operation_Inputs.Match (Request, Value, Source);
          end Bindings_Match;
       begin
          if not Bindings_Match then
@@ -112,8 +145,12 @@ package body Ada_Quality.Operation_Execution is
             Current := S.Resume (Item, Request.Operation, Worker, Current.Fence);
          end if;
          declare
-            Result : Types.Assessment := Checks.Assess
-              (Natural (Request.Project), To_String (Request.Project_Path), Value, Coverage_Evidence_Enabled => True);
+            Result : Types.Assessment :=
+              (if Request.Scope = O.Candidate_Source then Checks.Assess_Candidate
+                 (Natural (Request.Project), Source, Value)
+               else Checks.Assess
+                 (Natural (Request.Project), To_String (Request.Project_Path), Value,
+                  Coverage_Evidence_Enabled => True));
             Still_Bound : constant Boolean := Bindings_Match;
          begin
             Result.Id := Current.Run_Id;
@@ -141,5 +178,27 @@ package body Ada_Quality.Operation_Execution is
       Current := S.Claim (Item, Request.Operation, Worker);
       if O.Is_Terminal (Current.State) then return Current; end if;
       return Assess_Owned;
+   end Execute_Subject;
+
+   function Execute
+     (Item : in out Storage.Store; Request : O.Assessment_Request; Worker : O.Worker_Id;
+      Value : Policy.Quality_Policy) return S.Snapshot
+   is
+   begin
+      if Request.Scope /= O.Registered_Source then
+         raise O.Invalid_Request with "registered execution cannot accept candidate scope";
+      end if;
+      return Execute_Subject (Item, Request, Worker, Value, Candidate_Sources.No_Candidate);
    end Execute;
+
+   function Execute_Candidate
+     (Item : in out Storage.Store; Request : O.Assessment_Request; Worker : O.Worker_Id;
+      Source : Candidate_Sources.View; Value : Policy.Quality_Policy) return S.Snapshot
+   is
+   begin
+      if Request.Scope /= O.Candidate_Source or else Candidate_Sources.Identity (Source)'Length = 0 then
+         raise O.Invalid_Request with "candidate execution requires an explicit candidate source subject";
+      end if;
+      return Execute_Subject (Item, Request, Worker, Value, Source);
+   end Execute_Candidate;
 end Ada_Quality.Operation_Execution;

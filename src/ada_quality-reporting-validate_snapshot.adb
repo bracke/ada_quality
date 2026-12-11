@@ -15,6 +15,9 @@ separate (Ada_Quality.Reporting)
                   when Started_Lifecycle_Event => Started_Count := Started_Count + 1;
                   when Terminal_Lifecycle_Event => Terminal_Count := Terminal_Count + 1;
                   when Alias_Event =>
+                     if Run.Candidate_Source then
+                        raise Integrity_Error with "registered alias refers to candidate evidence";
+                     end if;
                      declare
                         Name : constant UString := Event.Summary;
                      begin

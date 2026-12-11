@@ -1,7 +1,9 @@
 with Ada.Strings.Unbounded;
+with Ada_Quality.Assessment_Operations;
 with Ada_Quality.History;
 
 package body Ada_Quality.HTML is
+   use type Ada_Quality.Assessment_Operations.Assessment_Scope;
    use Ada.Strings.Unbounded;
    use Ada_Quality.Types;
 
@@ -34,6 +36,9 @@ package body Ada_Quality.HTML is
       Result : Ada.Strings.Unbounded.Unbounded_String :=
         To_Unbounded_String (Header ("Ada Quality assessment"));
    begin
+      if Item.Scope /= Ada_Quality.Assessment_Operations.Registered_Source then
+         raise Constraint_Error with "registered assessment HTML cannot erase candidate scope";
+      end if;
       Append (Result, "<h1>Assessment " & Natural'Image (Item.Id) & "</h1>");
       Append (Result, "<p>Project <code>" & Escape (To_String (Item.Project_Path)) & "</code></p>");
       Append (Result, "<table><thead><tr><th>Indicator</th><th>Execution</th>" &

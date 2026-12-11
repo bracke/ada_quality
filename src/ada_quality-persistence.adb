@@ -521,9 +521,13 @@ package body Ada_Quality.Persistence is
    begin
       Payload := (others => <>);
       State := Ada_Quality.Types.Assessment_Running;
-      return Row.Parent_Id > 0 and then S (Row.Kind) = "assessment" and then
+      return Row.Parent_Id > 0 and then S (Row.Kind) in "assessment" | "candidate-assessment-v1" and then
         Decode_Assessment_State (S (Row.State), State) and then
         Decode_Assessment_Payload (S (Row.Payload), Payload) and then
+        (S (Row.Kind) /= "candidate-assessment-v1" or else
+         (Length (Payload.Operation_Head) > 0 and then
+          (State not in Ada_Quality.Types.Assessment_Completed | Ada_Quality.Types.Assessment_Invalid
+           or else Payload.Lossless))) and then
         Assessment_Payload_Matches_State (Payload, State) and then
         Row.Active = (State = Ada_Quality.Types.Assessment_Completed);
    exception

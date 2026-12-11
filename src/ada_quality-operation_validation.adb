@@ -61,8 +61,7 @@ package body Ada_Quality.Operation_Validation is
    begin
       Require (Row.Active and then Row.Parent_Id > 0 and then C.Decode_Request (P.S (Row.Payload), Request),
                "invalid immutable operation request");
-      Require (To_String (Request.Database_Identity) = Database_Identity and then Request.Scope = O.Registered_Source,
-               "operation database or scope binding mismatch");
+      Require (To_String (Request.Database_Identity) = Database_Identity, "operation database binding mismatch");
       Require (P.S (Row.Kind) = C.Image (C.Key_For (Request)) and then P.S (Row.State) = O.Image (O.Digest (Request)),
                "operation caller identity or immutable request digest mismatch");
    end Check_Request;
@@ -74,6 +73,9 @@ package body Ada_Quality.Operation_Validation is
       Require (P.Decode_Assessment_Row (Run, Payload, State), "operation allocation is not canonical");
       Require (Run.Parent_Id = Natural (Request.Project) and then Payload.Started_At.Present,
                "operation does not own its assessment allocation");
+      Require (P.S (Run.Kind) =
+                 (if Request.Scope = O.Candidate_Source then "candidate-assessment-v1" else "assessment"),
+               "operation source scope differs from its assessment allocation");
       Require (Payload.Source_Fingerprint = Request.Source_Fingerprint
                and then Payload.Policy_Fingerprint = Request.Policy_Fingerprint,
                "operation source or policy differs from its allocation");

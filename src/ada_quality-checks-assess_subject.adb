@@ -1,12 +1,16 @@
 with Ada_Quality.Release_Checkers;
+with Ada_Quality.Assessment_Operations;
 separate (Ada_Quality.Checks)
-function Assess
+function Assess_Subject
   (Project_Id : Natural;
    Root       : String;
    Policy     : Ada_Quality.Policy.Quality_Policy;
-   Coverage_Evidence_Enabled : Boolean := True) return Assessment
+   Coverage_Evidence_Enabled : Boolean;
+   Context : String;
+   Candidate : Candidate_Sources.View) return Assessment
 is
    Result       : Assessment;
+   Has_Candidate : constant Boolean := Candidate_Sources.Identity (Candidate)'Length > 0;
    Metrics      : Source_Analysis;
    Manifest     : constant String := Project_Tools.Files.Join (Root, "alire.toml");
    Manifest_Data : constant String :=
@@ -167,19 +171,29 @@ is
    procedure Measure_Build is
    begin
    Result.Project_Id := Project_Id;
-   Result.Project_Path := To_Unbounded_String (Root);
+   Result.Project_Path := To_Unbounded_String (Context);
+   if Has_Candidate then
+      Result.Scope := Ada_Quality.Assessment_Operations.Candidate_Source;
+      Result.Scope_Identity := To_Unbounded_String (Candidate_Sources.Identity (Candidate));
+      Result.Candidate_Manifest := Candidate_Sources.Manifest (Candidate);
+   end if;
    Result.Source_Fingerprint := To_Unbounded_String (Before);
    Result.Policy_Fingerprint := To_Unbounded_String (Ada_Quality.Policy.Fingerprint (Policy));
    Result.Toolchain_Fingerprint := To_Unbounded_String (Unavailable_Toolchain_Fingerprint);
    Metrics := Analyze_Source (Root, Policy);
-   Ada_Quality.Workspaces.Prepare
-     (Stage, Root, Ada.Strings.Fixed.Trim (Natural'Image (Project_Id), Ada.Strings.Both));
+   if Has_Candidate then
+      Ada_Quality.Workspaces.Prepare_Candidate
+        (Stage, Candidate, Ada.Strings.Fixed.Trim (Natural'Image (Project_Id), Ada.Strings.Both));
+   else
+      Ada_Quality.Workspaces.Prepare
+        (Stage, Root, Ada.Strings.Fixed.Trim (Natural'Image (Project_Id), Ada.Strings.Both));
+   end if;
    Execution_Root := To_Unbounded_String (Ada_Quality.Workspaces.Path (Stage));
    if Policy.Require_Clean_Worktree then
       Git_Before := Execute
-        ("git-status-before", Root, Ada_Quality.Tools.Program (Ada_Quality.Tools.Git),
+        ("git-status-before", Context, Ada_Quality.Tools.Program (Ada_Quality.Tools.Git),
          Args ([Project_Tools.Processes.Argument ("-C"),
-         Project_Tools.Processes.Argument (Root), Project_Tools.Processes.Argument ("status"),
+         Project_Tools.Processes.Argument (Context), Project_Tools.Processes.Argument ("status"),
          Project_Tools.Processes.Argument ("--porcelain"),
          Project_Tools.Processes.Argument ("--untracked-files=all")]));
    end if;
@@ -665,9 +679,9 @@ is
          Add (Passed (REL_04, "source fingerprint unchanged", "clean-worktree policy disabled"));
       else
          Git_After := Execute
-           ("git-status-after", Root, Ada_Quality.Tools.Program (Ada_Quality.Tools.Git),
+           ("git-status-after", Context, Ada_Quality.Tools.Program (Ada_Quality.Tools.Git),
             Args ([Project_Tools.Processes.Argument ("-C"),
-            Project_Tools.Processes.Argument (Root), Project_Tools.Processes.Argument ("status"),
+            Project_Tools.Processes.Argument (Context), Project_Tools.Processes.Argument ("status"),
             Project_Tools.Processes.Argument ("--porcelain"),
             Project_Tools.Processes.Argument ("--untracked-files=all")]));
          if Git_Before.Status /= Ada_Quality.Execution.Completed or else
@@ -703,6 +717,11 @@ begin
    Measure_Proof;
    Finalize_Assessment;
 
+   if Has_Candidate then
+      Candidate_Sources.Verify_Staged (Candidate, To_String (Execution_Root), Before_Tools => False);
+      if not Candidate_Sources.Is_Current (Candidate) then Result.Status := Assessment_Invalid; end if;
+   end if;
+
    pragma Assert (Result.Results.Length = Ada.Containers.Count_Type (Indicator_Count'Last));
    Ada_Quality.Workspaces.Cleanup (Stage);
    return Result;
@@ -710,4 +729,4 @@ exception
    when others =>  --  AQ: audited exception boundary
       Ada_Quality.Workspaces.Cleanup (Stage);
       raise;
-end Assess;
+end Assess_Subject;

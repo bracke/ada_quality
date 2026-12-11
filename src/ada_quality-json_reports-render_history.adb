@@ -11,6 +11,9 @@ function Render_History
       Doc.Insert (Root, "schema_version", Doc.New_Integer (1));
       Doc.Insert (Root, "kind", Doc.New_String ("assessment-history"));
       for Run of Items loop
+         if Run.Candidate_Source then
+            raise Constraint_Error with "registered history JSON cannot erase candidate scope";
+         end if;
          declare
             Item : constant Node := Doc.New_Object;
          begin

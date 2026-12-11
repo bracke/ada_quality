@@ -15,7 +15,7 @@ begin
    Require_OK (Status, "scan history");
    while Entity_Tables.Has_Element (Cursor) loop
       Row := Entity_Tables.Element (Cursor);
-      if Project_Id = 0 or else Row.Parent_Id = Project_Id then
+      if S (Row.Kind) = "assessment" and then (Project_Id = 0 or else Row.Parent_Id = Project_Id) then
          Result.Append
            (History_Item'(Id => Row.Id, Project_Id => Positive (Row.Parent_Id),
             Status => To_Unbounded_String (S (Row.State)), Summary => To_Unbounded_String (S (Row.Payload)),

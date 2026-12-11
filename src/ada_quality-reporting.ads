@@ -88,6 +88,7 @@ package Ada_Quality.Reporting is
       Started_At   : Optional_Timestamp;
       Finished_At  : Optional_Timestamp;
       Format       : Evidence_Format := Legacy_Evidence;
+      Candidate_Source : Boolean := False;
    end record;
    --  Persisted assessment-run metadata.
    --  @field Id Assessment identity.
@@ -99,6 +100,7 @@ package Ada_Quality.Reporting is
    --  @field Started_At Persisted start time.
    --  @field Finished_At Persisted terminal time.
    --  @field Format Child evidence encoding.
+   --  @field Candidate_Source Isolated candidate evidence; excluded from registered history, selection and aliases.
 
    package Run_Vectors is new Ada.Containers.Vectors
      (Index_Type => Positive, Element_Type => Run_Record);

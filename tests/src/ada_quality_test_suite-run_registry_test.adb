@@ -28,7 +28,7 @@ for Expected in Indicator_Id loop
 end loop;
 Assert (not Ada_Quality.Indicators.Parse ("not-an-indicator", Id) and then Id = STR_01,
   "invalid indicator names are rejected without raising");
-Assert (not Ada_Quality.Indicators.Parse_Canonical ("str_01", Id),
+Assert (not Ada_Quality.Indicators.Parse_Canonical ("str_01", Id) and then Id = STR_01,
   "persisted indicator identities require their canonical spelling");
 Assert (Ada_Quality.Indicators.Validate_Acyclic, "indicator prerequisite graph is acyclic");
 for Tool in Ada_Quality.Tools.Tool_Id loop

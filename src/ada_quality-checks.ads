@@ -1,6 +1,7 @@
 with Ada_Quality.Policy;
 with Ada_Quality.Execution;
 with Ada_Quality.Types;
+with Ada_Quality.Candidate_Sources;
 with Project_Tools.Files;
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
@@ -88,6 +89,15 @@ package Ada_Quality.Checks is
    --  @param Policy Validated policy controlling limits and gates.
    --  @param Coverage_Evidence_Enabled False only for fail-closed coverage-driver self-assessment.
    --  @return Complete in-memory assessment ready for atomic publication.
+
+   function Assess_Candidate
+     (Project_Id : Natural; Source : Candidate_Sources.View;
+      Policy : Ada_Quality.Policy.Quality_Policy) return Ada_Quality.Types.Assessment;
+   --  Run the same measurement engine on immutable source with the registered project's effective policy.
+   --  @param Project_Id Authoritative registered project identity.
+   --  @param Source Independently resolved immutable native source subject.
+   --  @param Policy Trusted effective policy inherited from the registered project.
+   --  @return Candidate-scoped measurements; this result cannot become registered project evidence.
 
    function Source_Fingerprint (Root : String) return String;
    --  Hash the bounded, sorted project inventory while excluding generated build evidence.

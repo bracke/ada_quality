@@ -972,9 +972,29 @@ package body Ada_Quality.Checks is
       return False;
    end GPR_Has_Compiler_Package;
 
-   function Assess
+   function Assess_Subject
      (Project_Id : Natural;
       Root       : String;
       Policy     : Ada_Quality.Policy.Quality_Policy;
-      Coverage_Evidence_Enabled : Boolean := True) return Assessment is separate;
+      Coverage_Evidence_Enabled : Boolean;
+      Context : String;
+      Candidate : Candidate_Sources.View) return Assessment is separate;
+
+   function Assess
+     (Project_Id : Natural; Root : String; Policy : Ada_Quality.Policy.Quality_Policy;
+      Coverage_Evidence_Enabled : Boolean := True) return Assessment
+   is (Assess_Subject (Project_Id, Root, Policy, Coverage_Evidence_Enabled, Root, Candidate_Sources.No_Candidate));
+
+   function Assess_Candidate
+     (Project_Id : Natural; Source : Candidate_Sources.View;
+      Policy : Ada_Quality.Policy.Quality_Policy) return Assessment
+   is
+   begin
+      if not Candidate_Sources.Is_Current (Source) then
+         raise Candidate_Sources.Incompatible_Candidate with "candidate is unavailable or stale before assessment";
+      end if;
+      return Assess_Subject
+        (Project_Id, Candidate_Sources.Source_Path (Source), Policy, True,
+         Candidate_Sources.Registered_Path (Source), Source);
+   end Assess_Candidate;
 end Ada_Quality.Checks;

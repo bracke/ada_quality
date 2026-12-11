@@ -1,4 +1,5 @@
 with Ada.Calendar;
+with Ada.Exceptions;
 with Ada.Calendar.Conversions;
 with Ada.Finalization;
 with Ada.Strings.Fixed;
@@ -20,6 +21,7 @@ package body Ada_Quality.Storage.Operations is
    use type O.Validation_Code;
    use type O.Assessment_Scope;
    use type O.Request_Digest;
+   use type O.Manifest_Digest;
    use type O.Operation_State;
    use type O.Fencing_Token;
    use type O.Lease_Instant;
@@ -109,7 +111,8 @@ package body Ada_Quality.Storage.Operations is
       end if;
       Require_OK (Entity_Tables.Find (Tx, Item.DB, Item.Schemas (Assessments_Table), Row.Parent_Id, Run),
                   "read operation assessment allocation");
-      if Run.Parent_Id /= Natural (Result.Request.Project) or else S (Run.Kind) /= "assessment"
+      if Run.Parent_Id /= Natural (Result.Request.Project) or else S (Run.Kind) /=
+        (if Result.Request.Scope = O.Candidate_Source then "candidate-assessment-v1" else "assessment")
         or else Field (S (Run.Payload), "source") /= To_String (Result.Request.Source_Fingerprint)
         or else Field (S (Run.Payload), "policy") /= To_String (Result.Request.Policy_Fingerprint)
       then
@@ -172,7 +175,8 @@ package body Ada_Quality.Storage.Operations is
       V.Check (Definitions, Events, Runs, Children, Database_Id);
       return Definitions;
    exception
-      when V.Invalid_Operation => raise Storage_Error with "invalid assessment operation journal";
+      when Error : V.Invalid_Operation =>
+         raise Storage_Error with "invalid assessment operation journal: " & Ada.Exceptions.Exception_Message (Error);
    end Read_Preparations;
 
    function Find
@@ -241,7 +245,9 @@ package body Ada_Quality.Storage.Operations is
    begin
       Require_OK (Entity_Tables.Insert
         (Tx, Item.DB, Item.Schemas (Assessments_Table),
-         (Id => Run_Id, Parent_Id => Natural (Request.Project), Kind => WW ("assessment"), State => WW ("running"),
+         (Id => Run_Id, Parent_Id => Natural (Request.Project),
+          Kind => WW (if Request.Scope = O.Candidate_Source then "candidate-assessment-v1" else "assessment"),
+          State => WW ("running"),
           Payload => WW (Assessment_Payload
             (To_String (Request.Source_Fingerprint), To_String (Request.Policy_Fingerprint), "",
              Started_At => UTC_Now, Operation_Head => J.Encode (Head))),
@@ -264,15 +270,12 @@ package body Ada_Quality.Storage.Operations is
       return (Found => True, Created => True, Request => Request, Digest => Digest, Run_Id => Run_Id, others => <>);
    end Allocate;
 
-   function Prepare (Item : in out Store; Request : O.Assessment_Request) return Snapshot is
+   function Prepare_Subject (Item : in out Store; Request : O.Assessment_Request) return Snapshot is
       Guard : Operation_Guard (Item.Operation_Control'Access);
       pragma Unreferenced (Guard);
       Tx : Database.Transactions.Transaction;
    begin
       if O.Validate (Request).Code /= O.Valid_Request then raise O.Invalid_Request; end if;
-      if Request.Scope /= O.Registered_Source then
-         raise Storage_Error with "candidate operation preparation requires qualified candidate-scope support";
-      end if;
       if not Item.Opened then raise Storage_Error with "database is not open"; end if;
       begin
          Database.Transactions.Begin_Write (Item.DB, Tx);
@@ -301,7 +304,23 @@ package body Ada_Quality.Storage.Operations is
             if Database.Transactions.Is_Active (Tx) then Database.Transactions.Rollback (Tx); end if;
             raise;
       end;
+   end Prepare_Subject;
+
+   function Prepare (Item : in out Store; Request : O.Assessment_Request) return Snapshot is
+   begin
+      if Request.Scope /= O.Registered_Source then
+         raise Storage_Error with "registered preparation cannot allocate candidate scope";
+      end if;
+      return Prepare_Subject (Item, Request);
    end Prepare;
+
+   function Prepare_Candidate (Item : in out Store; Request : O.Assessment_Request) return Snapshot is
+   begin
+      if Request.Scope /= O.Candidate_Source then
+         raise Storage_Error with "candidate preparation requires explicit candidate scope";
+      end if;
+      return Prepare_Subject (Item, Request);
+   end Prepare_Candidate;
 
    function Change
      (Item : in out Store; Operation : O.Operation_Id; Worker : O.Worker_Id; Fence : O.Fencing_Token;

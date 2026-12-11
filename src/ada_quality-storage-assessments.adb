@@ -1,8 +1,10 @@
 with Ada.Strings.Unbounded;
+with Ada.Containers.Ordered_Sets;
 with Ada_Quality.Persistence;
 with Ada_Quality.Storage.Registry;
 with Ada_Quality.Storage.Assessment_Publication;
 with Ada_Quality.Storage.Operations;
+with Ada_Quality.Assessment_Operations;
 with Database.Predicates;
 with Database.Status;
 with Database.Transactions;
@@ -11,6 +13,7 @@ package body Ada_Quality.Storage.Assessments is
    use Ada.Strings.Unbounded;
    use Ada_Quality.Persistence;
    use Ada_Quality.Types;
+   use type Ada_Quality.Assessment_Operations.Assessment_Scope;
 
    function Start
      (Item               : in out Store;
@@ -88,7 +91,9 @@ package body Ada_Quality.Storage.Assessments is
       Status := Entity_Tables.Find
         (Tx, Item.DB, Item.Schemas (Assessments_Table), Run_Id, Run_Row);
       Require_OK (Status, "load assessment for alias");
-      if S (Run_Row.State) /= "completed" then
+      if S (Run_Row.Kind) /= "assessment" then
+         raise Storage_Error with "registered aliases cannot refer to candidate evidence";
+      elsif S (Run_Row.State) /= "completed" then
          raise Storage_Error with "only completed assessments may be aliased";
       end if;
       Status := Entity_Tables.Scan
@@ -230,15 +235,31 @@ package body Ada_Quality.Storage.Assessments is
       Status : Database.Status.Result;
       Result : Detail_Vectors.Vector;
       Row    : Entity;
+      package Run_Sets is new Ada.Containers.Ordered_Sets (Positive);
+      Registered_Runs : Run_Sets.Set;
    begin
       Database.Transactions.Begin_Read (Item.DB, Tx);
+      if Run_Id = 0 then
+         Status := Entity_Tables.Scan
+           (Tx, Item.DB, Item.Schemas (Assessments_Table), Database.Predicates.True_Predicate, Cursor);
+         Require_OK (Status, "scan registered assessment scope");
+         while Entity_Tables.Has_Element (Cursor) loop
+            Row := Entity_Tables.Element (Cursor);
+            if S (Row.Kind) = "assessment" then Registered_Runs.Insert (Row.Id); end if;
+            Status := Entity_Tables.Next
+              (Tx, Item.DB, Item.Schemas (Assessments_Table), Database.Predicates.True_Predicate, Cursor);
+            Require_OK (Status, "advance registered assessment scope");
+         end loop;
+      end if;
       Status := Entity_Tables.Scan
         (Tx, Item.DB, Item.Schemas (Table),
          Database.Predicates.True_Predicate, Cursor);
       Require_OK (Status, "scan details");
       while Entity_Tables.Has_Element (Cursor) loop
          Row := Entity_Tables.Element (Cursor);
-         if Run_Id = 0 or else Row.Parent_Id = Run_Id then
+         if (Run_Id = 0 and then Row.Parent_Id > 0 and then Registered_Runs.Contains (Positive (Row.Parent_Id)))
+           or else (Run_Id > 0 and then Row.Parent_Id = Run_Id)
+         then
             Result.Append
               (Detail_Info'
                  (Id => Row.Id, Run_Id => Positive (Row.Parent_Id),

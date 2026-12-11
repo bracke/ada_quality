@@ -1,12 +1,14 @@
 with Ada.Strings.Unbounded;
 with Ada_Quality.JSON_Support;
 with Jsonlib.Documents;
+with Ada_Quality.Assessment_Operations;
 
 package body Ada_Quality.JSON_Assessments is
    use Ada.Strings.Unbounded;
    use Ada_Quality.Command_Models;
    use Ada_Quality.Types;
    use Jsonlib.Documents;
+   use type Ada_Quality.Assessment_Operations.Assessment_Scope;
 
    function Serialize
      (Doc : Document; Pretty : Boolean) return String
@@ -103,6 +105,9 @@ package body Ada_Quality.JSON_Assessments is
          Doc.Append (Executions, Object);
       end Append_Execution;
    begin
+      if Item.Scope /= Ada_Quality.Assessment_Operations.Registered_Source then
+         raise Constraint_Error with "registered assessment JSON cannot erase candidate scope";
+      end if;
       Doc.Insert (Root, "schema_version", Doc.New_Integer (1));
       Doc.Insert
         (Root, "assessment_id",

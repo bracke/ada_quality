@@ -15,5 +15,25 @@ ada_quality = "*"
 [[pins]]
 ada_quality = { path = ".." }
 
+[[pins]]
+hostkit = { path = "../../hostkit" }
+
+[[pins]]
+cryptolib = { path = "../../cryptolib" }
+[[pins]]
+database = { path = "../../database" }
+[[pins]]
+i18n = { path = "../../i18n" }
+[[pins]]
+jsonlib = { path = "../../jsonlib" }
+[[pins]]
+messages = { path = "../../messages" }
+[[pins]]
+project_tools = { path = "../../project_tools" }
+[[pins]]
+regexp = { path = "../../regexp" }
+[[pins]]
+terminal_styles = { path = "../../terminal_styles" }
+
 [build-profiles]
 "*" = "development"

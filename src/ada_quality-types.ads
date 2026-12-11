@@ -1,4 +1,5 @@
 with Ada.Containers.Vectors;
+with Ada_Quality.Assessment_Operations;
 with Ada.Strings.Unbounded;
 
 --  Typed domain model shared by measurement, persistence, history, and reporting.
@@ -197,6 +198,9 @@ package Ada_Quality.Types is
       Id                 : Natural := 0;
       Project_Id         : Natural := 0;
       Project_Path       : Unbounded_String;
+      Scope              : Assessment_Operations.Assessment_Scope := Assessment_Operations.Registered_Source;
+      Scope_Identity     : Unbounded_String;
+      Candidate_Manifest : Assessment_Operations.Manifest_Digest;
       Source_Fingerprint : Unbounded_String;
       Policy_Fingerprint : Unbounded_String;
       Toolchain_Fingerprint : Unbounded_String;
@@ -208,6 +212,9 @@ package Ada_Quality.Types is
    --  @field Id Persistent assessment identity, or zero before start.
    --  @field Project_Id Owning project identity.
    --  @field Project_Path Canonical assessed project root.
+   --  @field Scope Registered evidence or explicitly isolated candidate measurements.
+   --  @field Scope_Identity Immutable native identity for candidate measurements; empty for registered evidence.
+   --  @field Candidate_Manifest Exact independently derived candidate descriptor digest.
    --  @field Source_Fingerprint Assessed source identity.
    --  @field Policy_Fingerprint Applied policy identity.
    --  @field Toolchain_Fingerprint Selected toolchain identity.

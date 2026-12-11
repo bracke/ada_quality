@@ -164,7 +164,7 @@ package body Ada_Quality.Operation_Records is
       end Invalid;
 
       function Canonical_Definition (Row : P.Entity; Request : O.Assessment_Request) return Boolean is
-        (To_String (Request.Database_Identity) = Database_Identity and then Request.Scope = O.Registered_Source
+        (To_String (Request.Database_Identity) = Database_Identity
          and then P.S (Row.Kind) = Image (Key_For (Request)) and then P.S (Row.State) = O.Image (O.Digest (Request)));
 
       function Matching_Run (Run : P.Entity; Request : O.Assessment_Request) return Boolean is
@@ -172,6 +172,8 @@ package body Ada_Quality.Operation_Records is
          State : Ada_Quality.Types.Assessment_Status;
       begin
          return P.Decode_Assessment_Row (Run, Payload, State)
+           and then P.S (Run.Kind) =
+             (if Request.Scope = O.Candidate_Source then "candidate-assessment-v1" else "assessment")
            and then State = Ada_Quality.Types.Assessment_Running and then Payload.Started_At.Present
            and then Run.Parent_Id = Natural (Request.Project)
            and then Payload.Source_Fingerprint = Request.Source_Fingerprint

@@ -1,5 +1,6 @@
 with "aunit";
 with "database";
+with "hostkit";
 with "project_tools";
 with "jsonlib";
 with "terminal_styles";
@@ -13,7 +14,8 @@ project Coverage is
    for Source_Dirs use ("src", "../src", "../config");
    for Object_Dir use Coverage_Root & "/obj";
    for Exec_Dir use Coverage_Root & "/bin";
-   for Main use ("ada_quality_tests.adb", "ada_quality_cli.adb", "ada_quality_check_all.adb");
+   for Main use ("ada_quality_tests.adb", "ada_quality_cli.adb", "ada_quality_check_all.adb",
+                 "candidate_owner_fixture.adb", "candidate_assessment_probe.adb");
    for Create_Missing_Dirs use "True";
 
    Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage");

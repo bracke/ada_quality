@@ -191,7 +191,9 @@ is
                            Name : constant Ada.Strings.Unbounded.Unbounded_String :=
                              Ada.Strings.Unbounded.To_Unbounded_String (S (Event.Payload));
                         begin
-                           if Assessment_Aliases.Contains (Name) then
+                           if S (Run.Kind) /= "assessment" then
+                              raise Storage_Error with "registered alias refers to candidate evidence";
+                           elsif Assessment_Aliases.Contains (Name) then
                               raise Storage_Error with
                                 "duplicate assessment alias " & S (Event.Payload);
                            end if;

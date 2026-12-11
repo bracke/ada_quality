@@ -274,7 +274,7 @@ begin
                Source_Id => To_Unbounded_String ("source"), Policy_Id => To_Unbounded_String ("policy"),
                Toolchain_Id => To_Unbounded_String ("toolchain"),
                Started_At => (Present => False), Finished_At => (Present => False),
-               Format => Ada_Quality.Reporting.Lossless_Evidence));
+               Format => Ada_Quality.Reporting.Lossless_Evidence, Candidate_Source => False));
          History_JSON := To_Unbounded_String
            (Ada_Quality.JSON.Render_History
               (Runs,

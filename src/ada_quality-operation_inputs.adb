@@ -19,6 +19,8 @@ package body Ada_Quality.Operation_Inputs is
    use type Ada.Streams.Stream_Element_Offset;
    use type Interfaces.Unsigned_64;
    use type Checks.Dependency_Evidence_Status;
+   use type Assessment_Operations.Assessment_Scope;
+   use type Assessment_Operations.Manifest_Digest;
    package O renames Assessment_Operations;
 
    procedure Frame (Hash : in out CryptoLib.Hashes.SHA256_Context; Text : String) is
@@ -84,18 +86,36 @@ package body Ada_Quality.Operation_Inputs is
          raise;
    end Tool_Digest;
 
-   function Dependencies (Root : String) return String is
+   function Dependencies
+     (Root : String; Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate) return String
+   is
       Hash : CryptoLib.Hashes.SHA256_Context;
-      Roots : constant Project_Tools.Files.Path_List := Workspaces.Source_Closure (Root);
+      Roots : constant Project_Tools.Files.Path_List := Workspaces.Source_Closure (Root, Candidate);
       Bytes_Read : Natural := 0;
+      Has_Candidate : constant Boolean := Candidate_Sources.Identity (Candidate)'Length > 0;
+
+      function Source_Path (Path : String) return String is
+      begin
+         if Has_Candidate and then Path = Root then
+            return Candidate_Sources.Source_Path (Candidate);
+         elsif Has_Candidate and then Path'Length > Root'Length
+           and then Path (Path'First .. Path'First + Root'Length - 1) = Root
+           and then Path (Path'First + Root'Length) = '/'
+         then
+            return Candidate_Sources.Source_Path (Candidate) & Path (Path'First + Root'Length .. Path'Last);
+         end if;
+         return Path;
+      end Source_Path;
    begin
       CryptoLib.Hashes.Initialize_SHA256 (Hash);
-      Frame (Hash, "ada-quality-assessment-dependencies-v1");
+      Frame (Hash, (if Has_Candidate then "ada-quality-candidate-dependencies-v1"
+                    else "ada-quality-assessment-dependencies-v1"));
       for Crate of Roots loop
          declare
             Path : constant String := To_String (Crate);
+            Subject : constant String := Source_Path (Path);
             Manifest : constant String := Bounded_Files.Read
-              (Path & "/alire.toml", Resource_Limits.Maximum_File_Bytes);
+              (Subject & "/alire.toml", Resource_Limits.Maximum_File_Bytes);
             Lock : constant String := Bounded_Files.Read
               (Path & "/alire/alire.lock", Resource_Limits.Maximum_File_Bytes);
          begin
@@ -113,7 +133,7 @@ package body Ada_Quality.Operation_Inputs is
             Frame (Hash, Path);
             Frame (Hash, Manifest);
             Frame (Hash, Lock);
-            Frame (Hash, Checks.Source_Fingerprint (Path));
+            Frame (Hash, Checks.Source_Fingerprint (Subject));
          end;
       end loop;
       return Finish (Hash);
@@ -163,11 +183,38 @@ package body Ada_Quality.Operation_Inputs is
       return Finish (Hash);
    end Profile;
 
+   function Candidate_Profile (Value : Policy.Quality_Policy; Source : Candidate_Sources.View) return String is
+      Hash : CryptoLib.Hashes.SHA256_Context;
+   begin
+      if Candidate_Sources.Identity (Source)'Length = 0 then
+         raise O.Invalid_Request with "candidate profile requires native producer evidence";
+      end if;
+      CryptoLib.Hashes.Initialize_SHA256 (Hash);
+      Frame (Hash, "ada-quality-candidate-assessment-profile-v1");
+      Frame (Hash, Profile (Value));
+      Frame (Hash, Candidate_Sources.Producer_Fingerprint (Source));
+      return Finish (Hash);
+   end Candidate_Profile;
+
    function Match
-     (Request : O.Assessment_Request; Value : Policy.Quality_Policy) return Boolean
+     (Request : O.Assessment_Request; Value : Policy.Quality_Policy;
+      Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate) return Boolean
    is
       Root : constant String := To_String (Request.Project_Path);
    begin
+      if Request.Scope = O.Candidate_Source then
+         return Request.Project_Path = Candidate_Sources.Registered_Path (Candidate)
+           and then Request.Scope_Identity = Candidate_Sources.Identity (Candidate)
+           and then Request.Candidate_Manifest = Candidate_Sources.Manifest (Candidate)
+           and then Candidate_Sources.Is_Current (Candidate)
+           and then Request.Source_Fingerprint = Candidate_Sources.Fingerprint (Candidate)
+           and then Request.Policy_Fingerprint = Policy.Fingerprint (Value)
+           and then Request.Toolchain_Fingerprint = Checks.Current_Toolchain_Fingerprint (Root)
+           and then Request.Dependency_Fingerprint = Dependencies (Root, Candidate)
+           and then Request.Profile_Fingerprint = Candidate_Profile (Value, Candidate);
+      elsif Candidate_Sources.Identity (Candidate)'Length > 0 then
+         return False;
+      end if;
       return Request.Source_Fingerprint = Checks.Source_Fingerprint (Root)
         and then Request.Policy_Fingerprint = Policy.Fingerprint (Value)
         and then Request.Toolchain_Fingerprint = Checks.Current_Toolchain_Fingerprint (Root)

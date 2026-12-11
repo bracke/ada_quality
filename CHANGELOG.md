@@ -4,6 +4,10 @@ All notable changes are recorded here. This project follows semantic versioning.
 
 ## Unreleased
 
+- Add immutable native candidate resolution and isolated assessment through the existing staging and fenced
+  operation engine. Bind the exact native producer, source manifest and inherited policy; keep candidate runs
+  separate from registered history, aliases, comparisons and legacy assessment rendering.
+
 - Bound all whole-file project metadata and changed-file list input, hash
   artifacts through one no-follow descriptor, and keep encoded private seeds
   out of immutable strings while securely wiping mutable key buffers.

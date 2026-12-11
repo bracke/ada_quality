@@ -44,6 +44,11 @@ package Ada_Quality.Storage.Operations is
    --  @param Item Open exclusive database handle.
    --  @param Request Exact registered-source request, bound to this database and its active project.
    --  @return New or replayed allocation; different contents for the same caller identity raise Operation_Conflict.
+   function Prepare_Candidate (Item : in out Store; Request : O.Assessment_Request) return Snapshot;
+   --  Allocate an explicitly candidate-scoped request without promoting it to registered evidence.
+   --  @param Item Authoritative database.
+   --  @param Request Complete immutable candidate request derived by the candidate executor.
+   --  @return Original or new candidate allocation, retaining the exact native subject and manifest bindings.
    function Lookup (Item : in out Store; Operation : O.Operation_Id) return Snapshot;
    --  Resolve an existing caller identity without allocating a run or accepting caller-supplied result claims.
    --  @param Item Open exclusive database handle.
