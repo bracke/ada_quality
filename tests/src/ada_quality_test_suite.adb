@@ -44,6 +44,7 @@ with Ada_Quality.JSON_Reports;
 with Ada_Quality.Pagination;
 with Ada_Quality.Policy;
 with Ada_Quality.Project_Inventory;
+with Ada_Quality.Project_Inventory.Testing;
 with Ada_Quality.Presentation;
 with Ada_Quality.Reporting;
 with Ada_Quality.Resource_Limits;

@@ -5,7 +5,7 @@ package body Ada_Quality.Project_Inventory is
    use Ada.Strings.Unbounded;
 
    Metadata_Directories : constant Project_Tools.Files.Name_List :=
-     [To_Unbounded_String (".git"), To_Unbounded_String (".alire"),
+     [To_Unbounded_String (".git"), To_Unbounded_String (".alire"), To_Unbounded_String (".model_runner"),
       To_Unbounded_String ("alire_install")];
 
    Artifact_Directories : constant Project_Tools.Files.Name_List :=

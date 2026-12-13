@@ -18,7 +18,7 @@ project Coverage is
                  "candidate_owner_fixture.adb", "candidate_assessment_probe.adb");
    for Create_Missing_Dirs use "True";
 
-   Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage");
+   Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage", "-fprofile-update=atomic");
 
    package Compiler is
       for Default_Switches ("Ada") use

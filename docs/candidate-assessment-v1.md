@@ -11,6 +11,18 @@ The producer prerequisite is Model Runner's `native-candidate-v1` contract. The 
 versions, duplicate keys, missing fields, stale original source, another execution generation, changed workspace,
 unsafe paths and changed immutable bytes are errors. No native private records are opened by the consumer.
 
+The capability decoder accepts the declared `qualified_integration_contract` and
+`qualified_recovery_contract` version-1 extensions, with recovery requiring integration. It continues to
+refuse undeclared fields, unsupported versions, wrong types and duplicate keys. These capabilities do
+not grant assessment or integration authority.
+
+The native `.model_runner` directory is owner-controlled runtime metadata, excluded from portable
+registered source identity and assessment staging. Its task records, workspaces and candidate copies
+cannot make the registered source appear to change. Other hidden authored inputs remain measured.
+Changing this selection requires a fresh registered assessment and plan; retained assessment and plan
+identities are never rewritten. Native execution and configuration identities remain independently
+bound by the candidate contract.
+
 `Candidate_Sources.View` is private. Its native identity, AQ source fingerprint, AQ manifest digest and producer
 fingerprint have different meanings. The manifest digest length-frames the canonical registered and exported
 paths, all seventeen native metadata fields and every sorted file descriptor in the

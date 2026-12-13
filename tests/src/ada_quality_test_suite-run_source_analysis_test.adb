@@ -407,4 +407,5 @@ begin
    end;
    Project_Tools.Files.Delete_Tree (Root);
 end;
+   Ada_Quality.Project_Inventory.Testing.Check;
 end Run_Source_Analysis_Test;

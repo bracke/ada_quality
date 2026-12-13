@@ -126,8 +126,23 @@ package body Ada_Quality.Candidate_Sources is
 
    procedure Check_Capabilities (Doc : D.Document) is
       Root : constant D.Node := Doc.Root;
+      Expected_Fields : Natural := 10;
+
+      procedure Check_Optional_Contract (Name, Contract : String) is
+         Value : constant D.Node := Doc.Member (Root, Name);
+      begin
+         if D.Is_Present (Value) then
+            Require (Text (Doc, Root, Name) = Contract, "unsupported native capability contract: " & Name);
+            Expected_Fields := Expected_Fields + 1;
+         end if;
+      end Check_Optional_Contract;
    begin
-      Require (Doc.Length (Root) = 10 and then Text (Doc, Root, "kind") = "work-capabilities",
+      Check_Optional_Contract ("qualified_integration_contract", "qualified-integration-v1");
+      Check_Optional_Contract ("qualified_recovery_contract", "qualified-recovery-v1");
+      Require (not D.Is_Present (Doc.Member (Root, "qualified_recovery_contract"))
+               or else D.Is_Present (Doc.Member (Root, "qualified_integration_contract")),
+               "qualified recovery capability has no integration contract");
+      Require (Doc.Length (Root) = Expected_Fields and then Text (Doc, Root, "kind") = "work-capabilities",
                "unsupported native work capabilities");
       Require (Text (Doc, Root, "candidate_contract") = "native-candidate-v1"
                and then Doc.As_Boolean (Field (Doc, Root, "immutable_candidates", D.Boolean_Value))

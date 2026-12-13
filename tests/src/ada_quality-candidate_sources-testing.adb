@@ -153,6 +153,36 @@ package body Ada_Quality.Candidate_Sources.Testing is
          Write (To_String (Root) & "/src/probe.ads", Original);
       end Check_Protocol_Failures;
 
+      procedure Check_Capability_Extensions is
+         Baseline : constant View := Resolve (To_String (Root), Native_Id, Runner);
+         Integration : constant String :=
+           ",""qualified_integration_contract"":""qualified-integration-v1""";
+         Recovery : constant String :=
+           ",""qualified_recovery_contract"":""qualified-recovery-v1""";
+         procedure Try_Extension (Extra : String; Accepted : Boolean) is
+            Good : constant String := To_String (Good_Capabilities);
+         begin
+            Write (To_String (Fixture) & "/capabilities.json", Good (Good'First .. Good'Last - 1) & Extra & "}");
+            if Accepted then
+               Subject := Resolve (To_String (Root), Native_Id, Runner);
+               Assert (Identity (Subject) = Identity (Baseline) and then Manifest (Subject) = Manifest (Baseline),
+                       "a declared owner capability extension changed candidate identity");
+            else
+               Expect_Rejected ("unsupported native capability extension was accepted: " & Extra);
+            end if;
+            Write (To_String (Fixture) & "/capabilities.json", Good);
+         end Try_Extension;
+      begin
+         Try_Extension (Integration, True);
+         Try_Extension (Integration & Recovery, True);
+         Try_Extension (Recovery, False);
+         Try_Extension (",""qualified_integration_contract"":""qualified-integration-v2""", False);
+         Try_Extension (Integration & ",""qualified_recovery_contract"":""qualified-recovery-v2""", False);
+         Try_Extension (",""qualified_integration_contract"":true", False);
+         Try_Extension (Integration & ",""unexpected_contract"":""unknown-v1""", False);
+         Try_Extension (Integration & Integration, False);
+      end Check_Capability_Extensions;
+
       procedure Check_Stage is
          Stage : Workspaces.Workspace;
          Refused : Boolean := False;
@@ -326,6 +356,7 @@ package body Ada_Quality.Candidate_Sources.Testing is
               & "," & File_JSON ("src/probe.ads") & "]}");
       Write (To_String (Fixture) & "/candidate-status.json", To_String (Descriptor));
       Check_Protocol_Failures;
+      Check_Capability_Extensions;
       Check_Stage;
       Check_Durable_Scope;
       Assert (Bounded_Files.Read (To_String (Root) & "/src/probe.ads", 1_024) = Original,
