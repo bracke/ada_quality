@@ -333,12 +333,10 @@ package body Ada_Quality.Execution is
                         exit;
                      end if;
                      GNAT.Expect.Expect
-                       (Descriptor, Match, "", Timeout => Remaining, Full_Buffer => True);
+                       (Descriptor, Match, ".+", Timeout => Remaining);
                      if Match = GNAT.Expect.Expect_Timeout then
                         Signal_Process_Group (9);
                         exit;
-                     elsif Match = GNAT.Expect.Expect_Full_Buffer then
-                        GNAT.Expect.Flush (Descriptor);
                      end if;
                   end;
                end loop;
@@ -350,6 +348,9 @@ package body Ada_Quality.Execution is
             end;
          end Drain_After_Timeout;
       begin
+         --  Consume matched chunks without flushing: Flush discards unread pipe
+         --  bytes without calling output filters. The fixed-size Expect buffer
+         --  bounds matching storage; Capture_Filter bounds retained output.
          GNAT.Expect.Add_Filter
            (Descriptor, Capture_Filter'Access, Filter_On => GNAT.Expect.Output,
             User_Data => Capture'Address);
@@ -364,14 +365,12 @@ package body Ada_Quality.Execution is
                      exit;
                   end if;
                   GNAT.Expect.Expect
-                    (Descriptor, Match, "", Timeout => Remaining, Full_Buffer => True);
+                    (Descriptor, Match, ".+", Timeout => Remaining);
                end;
                if Match = GNAT.Expect.Expect_Timeout then
                   Result.Status := Timed_Out;
                   Drain_After_Timeout;
                   exit;
-               elsif Match = GNAT.Expect.Expect_Full_Buffer then
-                  GNAT.Expect.Flush (Descriptor);
                end if;
             exception
                when GNAT.Expect.Process_Died => exit;

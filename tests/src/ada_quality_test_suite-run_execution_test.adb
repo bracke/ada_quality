@@ -33,6 +33,19 @@ declare
           ([Project_Tools.Processes.Argument ("1"), Project_Tools.Processes.Argument ("5000")]),
         Timeout_Seconds => 2,
         Maximum_Bytes => 5);
+   Burst_Text : constant String := String'(1 .. 65_536 => 'x') & "end-of-native-candidate";
+   Burst : constant Ada_Quality.Execution.Run_Result :=
+     Ada_Quality.Execution.Run
+       (Directory => Ada.Directories.Current_Directory, Program => "printf",
+        Arguments => Project_Tools.Processes.Arguments
+          ([Project_Tools.Processes.Argument ("%s"), Project_Tools.Processes.Argument (Burst_Text)]),
+        Timeout_Seconds => 2, Maximum_Bytes => Burst_Text'Length);
+   Bounded_Burst : constant Ada_Quality.Execution.Run_Result :=
+     Ada_Quality.Execution.Run
+       (Directory => Ada.Directories.Current_Directory, Program => "printf",
+        Arguments => Project_Tools.Processes.Arguments
+          ([Project_Tools.Processes.Argument ("%s"), Project_Tools.Processes.Argument (Burst_Text)]),
+        Timeout_Seconds => 2, Maximum_Bytes => 5);
    Missing : constant Ada_Quality.Execution.Run_Result :=
      Ada_Quality.Execution.Run
        (Directory => Ada.Directories.Current_Directory,
@@ -184,6 +197,16 @@ begin
    Assert (Flood.Status = Ada_Quality.Execution.Completed and then Flood.Truncated,
      "output larger than the internal process buffer completes with bounded capture");
    Assert (Length (Flood.Output) = 5, "large streamed output retains only the configured byte limit");
+   Assert
+     (Burst.Status = Ada_Quality.Execution.Completed and then Burst.Exit_Code = 0 and then
+      not Burst.Truncated and then To_String (Burst.Output) = Burst_Text and then
+      Burst.Output_Bytes = Long_Long_Integer (Burst_Text'Length),
+      "a fast process larger than the internal buffer retains every output byte and its final suffix");
+   Assert
+     (Bounded_Burst.Status = Ada_Quality.Execution.Completed and then Bounded_Burst.Exit_Code = 0 and then
+      Bounded_Burst.Truncated and then To_String (Bounded_Burst.Output) = Burst_Text (1 .. 5) and then
+      Bounded_Burst.Output_Bytes = Burst.Output_Bytes and then Bounded_Burst.Output_Digest = Burst.Output_Digest,
+      "bounded capture counts and hashes the complete fast output independently of retained text");
    Assert (Missing.Status = Ada_Quality.Execution.Spawn_Error, "missing executable is a spawn error");
    Assert
      (Escaped_Missing.Status = Ada_Quality.Execution.Spawn_Error and then
