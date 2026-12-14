@@ -16,3 +16,14 @@ The contract changes neither logical schema 8 nor any persisted row or request e
 `Read_Assessment` values retain their candidate marker, while the separate candidate API additionally preserves
 the full provenance needed by a candidate-aware consumer. Legacy renderers continue to refuse candidate values.
 A passing candidate describes its own source alone and cannot certify the unchanged registered project.
+
+`Compare` selects one caller-specified completed registered baseline and one later completed candidate. It also
+requires the exact native identity, manifest and complete original request digest. A different project, a candidate
+baseline, an unfinished run or a substituted binding is rejected. Policy and toolchain compatibility remain strict;
+there is no latest-baseline fallback or policy-change exception. The existing history comparison engine determines
+changes, including findings reintroduced from compatible registered runs preceding the selected baseline.
+
+The private `Comparison_Report` exposes its conclusion, original request and domain-separated SHA-256 identity.
+That identity binds the database, exact subjects, complete consumed run evidence and ordered comparison result.
+An absent report raises `Reporting_Error` through every accessor. Comparisons remain read-only and do not insert
+candidate evidence into registered history. They supply regression evidence, not integration authorization.

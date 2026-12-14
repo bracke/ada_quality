@@ -12,6 +12,9 @@ with Ada_Quality.Finding_Identity;
 with Ada_Quality.Indicators;
 with Ada_Quality.JSON;
 with Ada_Quality.Reporting;
+with Ada_Quality.Reporting.Candidates;
+with Ada_Quality.Assessment_Operations;
+with Ada_Quality.Storage.Operations;
 with Ada_Quality.Storage;
 with Ada_Quality.Storage.Assessments;
 with Ada_Quality.Storage.Integrity;
@@ -41,7 +44,7 @@ package body Ada_Quality_Reporting_Tests is
 
    type Test_Kind is
      (Missing_Database_Test, Round_Trip_Test, Lifecycle_Test, Schema_Test, Busy_Test, Legacy_Test,
-      Limit_Test, History_Adapter_Test);
+      Limit_Test, History_Adapter_Test, Candidate_Comparison_Test);
 
    type Reporting_Test (Kind : Test_Kind) is new AUnit.Simple_Test_Cases.Test_Case with null record;
    overriding function Name (Item : Reporting_Test) return AUnit.Message_String;
@@ -935,6 +938,8 @@ package body Ada_Quality_Reporting_Tests is
       Reporting.Close (Session);
    end History_Adapter;
 
+   procedure Candidate_Comparison is separate;
+
    overriding procedure Run_Test (Item : in out Reporting_Test) is
    begin
       Project_Tools.Files.Delete_Tree (Fixture_Root);
@@ -948,6 +953,7 @@ package body Ada_Quality_Reporting_Tests is
          when Legacy_Test => Legacy;
          when Limit_Test => Limit;
          when History_Adapter_Test => History_Adapter;
+         when Candidate_Comparison_Test => Candidate_Comparison;
       end case;
       Project_Tools.Files.Delete_Tree (Fixture_Root);
    exception

@@ -4,6 +4,9 @@ All notable changes are recorded here. This project follows semantic versioning.
 
 ## Unreleased
 
+- Add explicit candidate regression comparisons against an exact registered baseline, retaining immutable request
+  and evidence identities while preserving strict policy/toolchain compatibility and registered history isolation.
+
 - Add explicit snapshot-consistent candidate reporting with exact native/manifest selection and full immutable
   request provenance, separate from registered history and project status.
 
