@@ -157,6 +157,8 @@ package body Ada_Quality.Candidate_Sources.Testing is
          Baseline : constant View := Resolve (To_String (Root), Native_Id, Runner);
          Integration : constant String :=
            ",""qualified_integration_contract"":""qualified-integration-v1""";
+         Current_Integration : constant String :=
+           ",""qualified_integration_contract"":""qualified-integration-v2""";
          Recovery : constant String :=
            ",""qualified_recovery_contract"":""qualified-recovery-v1""";
          procedure Try_Extension (Extra : String; Accepted : Boolean) is
@@ -176,7 +178,9 @@ package body Ada_Quality.Candidate_Sources.Testing is
          Try_Extension (Integration, True);
          Try_Extension (Integration & Recovery, True);
          Try_Extension (Recovery, False);
-         Try_Extension (",""qualified_integration_contract"":""qualified-integration-v2""", False);
+         Try_Extension (Current_Integration, True);
+         Try_Extension (Current_Integration & Recovery, True);
+         Try_Extension (",""qualified_integration_contract"":""qualified-integration-v3""", False);
          Try_Extension (Integration & ",""qualified_recovery_contract"":""qualified-recovery-v2""", False);
          Try_Extension (",""qualified_integration_contract"":true", False);
          Try_Extension (Integration & ",""unexpected_contract"":""unknown-v1""", False);

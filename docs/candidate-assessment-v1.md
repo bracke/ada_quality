@@ -11,8 +11,10 @@ The producer prerequisite is Model Runner's `native-candidate-v1` contract. The 
 versions, duplicate keys, missing fields, stale original source, another execution generation, changed workspace,
 unsafe paths and changed immutable bytes are errors. No native private records are opened by the consumer.
 
-The capability decoder accepts the declared `qualified_integration_contract` and
-`qualified_recovery_contract` version-1 extensions, with recovery requiring integration. It continues to
+The capability decoder accepts the declared `qualified_integration_contract` versions 1 and 2, and
+`qualified_recovery_contract` version 1, with recovery requiring integration. Native integration v2
+adds an original-source binding to its separate authority request; immutable candidate export remains
+`native-candidate-v1`. Candidate assessment does not consume an integration request or mint a permit. It continues to
 refuse undeclared fields, unsupported versions, wrong types and duplicate keys. These capabilities do
 not grant assessment or integration authority.
 

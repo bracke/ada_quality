@@ -128,16 +128,22 @@ package body Ada_Quality.Candidate_Sources is
       Root : constant D.Node := Doc.Root;
       Expected_Fields : Natural := 10;
 
-      procedure Check_Optional_Contract (Name, Contract : String) is
+      procedure Check_Optional_Contract (Name, Contract : String; Alternative : String := "") is
          Value : constant D.Node := Doc.Member (Root, Name);
       begin
          if D.Is_Present (Value) then
-            Require (Text (Doc, Root, Name) = Contract, "unsupported native capability contract: " & Name);
+            declare
+               Actual : constant String := Text (Doc, Root, Name);
+            begin
+               Require (Actual = Contract or else (Alternative /= "" and then Actual = Alternative),
+                        "unsupported native capability contract: " & Name);
+            end;
             Expected_Fields := Expected_Fields + 1;
          end if;
       end Check_Optional_Contract;
    begin
-      Check_Optional_Contract ("qualified_integration_contract", "qualified-integration-v1");
+      Check_Optional_Contract
+        ("qualified_integration_contract", "qualified-integration-v1", "qualified-integration-v2");
       Check_Optional_Contract ("qualified_recovery_contract", "qualified-recovery-v1");
       Require (not D.Is_Present (Doc.Member (Root, "qualified_recovery_contract"))
                or else D.Is_Present (Doc.Member (Root, "qualified_integration_contract")),
