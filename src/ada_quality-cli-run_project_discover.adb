@@ -7,7 +7,7 @@ with Project_Tools.Links;
 separate (Ada_Quality.CLI)
 function Run_Project_Discover
   (Store : in out Ada_Quality.Storage.Store;
-   Root : String;
+   DB_Path, Root : String;
    Add, Remove_Missing : Boolean) return Natural
 is
    Found : Text_Vectors.Vector;
@@ -83,8 +83,24 @@ is
       Search_Directory (Directory, Depth);
    end Walk;
 
-   Registered : constant Ada_Quality.Storage.Project_Vectors.Vector :=
-     Ada_Quality.Storage.Registry.Projects (Store);
+   function Registered_Projects return Ada_Quality.Storage.Project_Vectors.Vector is
+      Session : Ada_Quality.Reporting.Session;
+      Items : Ada_Quality.Storage.Project_Vectors.Vector;
+   begin
+      if Add or else Remove_Missing then
+         return Ada_Quality.Storage.Registry.Projects (Store);
+      end if;
+      --  An existing immutable owner snapshot cannot create, migrate or recover the registry.
+      Ada_Quality.Reporting.Open (Session, DB_Path);
+      for Project of Ada_Quality.Reporting.Projects (Session) loop
+         Items.Append (Ada_Quality.Storage.Project_Info'
+           (Id => Project.Id, Path => Project.Path, Tags => Project.Tags,
+            Enabled => Project.Enabled, Removed => Project.Removed));
+      end loop;
+      return Items;
+   end Registered_Projects;
+
+   Registered : constant Ada_Quality.Storage.Project_Vectors.Vector := Registered_Projects;
 
    function Existing_Project (Name : String) return Natural is
    begin

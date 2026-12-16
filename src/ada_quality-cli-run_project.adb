@@ -41,10 +41,10 @@ begin
       end;
    elsif Subcommand = Project_Discover then
       return Run_Project_Discover
-        (Store, Positional (3), Has_Flag ("--add"), Remove_Missing => False);
+        (Store, DB_Path, Positional (3), Has_Flag ("--add"), Remove_Missing => False);
    elsif Subcommand = Project_Sync then
       return Run_Project_Discover
-        (Store, Positional (3), Add => True,
+        (Store, DB_Path, Positional (3), Add => True,
          Remove_Missing => Has_Flag ("--remove-missing"));
    elsif Subcommand = Project_List then
       declare

@@ -65,6 +65,8 @@ begin
 
    if Ada_Quality.CLI_Metadata.Requires_Store
      (Selected_Command, Selected_Subcommand)
+     and then not (Selected_Subcommand = Ada_Quality.CLI_Metadata.Project_Discover
+                   and then not Has_Flag ("--add"))
    then
       if Selected_Command = Ada_Quality.CLI_Metadata.Check_Command and then Has_Flag ("--dry-run") then
          declare Snapshot : Ada_Quality.Reporting.Session; begin

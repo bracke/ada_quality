@@ -601,7 +601,7 @@ package body Ada_Quality.CLI is
 
    function Run_Project_Discover
      (Store : in out Ada_Quality.Storage.Store;
-      Root : String;
+      DB_Path, Root : String;
       Add, Remove_Missing : Boolean) return Natural
    is separate;
 

@@ -64,6 +64,7 @@ with Ada_Quality.Operation_Execution;
 with Ada_Quality.Operation_Inputs;
 with Ada_Quality_Operation_Protocol_Tests;
 with Ada_Quality_Operation_CLI_Tests;
+with Ada_Quality_Discovery_Tests;
 with Ada_Quality_JSON_Contract_Testing;
 
 package body Ada_Quality_Test_Suite is
@@ -116,7 +117,8 @@ package body Ada_Quality_Test_Suite is
 
    type Test_Kind is
      (Registry_Test, Coverage_Test, Assessment_Operations_Test, Operation_Records_Test, Operation_Persistence_Test,
-      Operation_Execution_Test, Operation_Protocol_Test, Operation_CLI_Test, Candidate_Assessment_Test,
+      Operation_Execution_Test, Operation_Protocol_Test, Operation_CLI_Test, Discovery_Readonly_Test,
+      Candidate_Assessment_Test,
       Status_Test, Policy_Test, JSON_Test,
       JSON_Administrative_Test, JSON_Schema_Test,
       Storage_Test, Storage_Transfer_Test, Storage_Merge_Test, Execution_Test,
@@ -169,6 +171,7 @@ package body Ada_Quality_Test_Suite is
       Operation_Execution_Test => Run_Operation_Execution_Test'Access,
       Operation_Protocol_Test => Ada_Quality_Operation_Protocol_Tests.Run'Access,
       Operation_CLI_Test => Ada_Quality_Operation_CLI_Tests.Run'Access,
+      Discovery_Readonly_Test => Ada_Quality_Discovery_Tests.Run'Access,
       Candidate_Assessment_Test => Ada_Quality.Candidate_Sources.Testing.Check'Access,
       Status_Test => Run_Status_Test'Access,
       Policy_Test => Run_Policy_Test'Access,
