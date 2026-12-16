@@ -62,6 +62,7 @@ package body Ada_Quality.CLI_Metadata is
       Option_Item ("--all", Flag_Option),
       Option_Item ("--json", Flag_Option),
       Option_Item ("--add", Flag_Option),
+      Option_Item ("--read-only", Flag_Option),
       Option_Item ("--fail-on-regression", Flag_Option),
       Option_Item ("--reuse-unchanged", Flag_Option),
       Option_Item ("--project-policy", Flag_Option),
@@ -260,7 +261,7 @@ package body Ada_Quality.CLI_Metadata is
      [Subcommand_Item (Project_Command, "add", Project_Add, Requires_Store => True),
       Subcommand_Item
         (Project_Command, "discover", Project_Discover,
-         "--add|--format|--json|--output", Requires_Store => True),
+         "--add|--read-only|--format|--json|--output", Requires_Store => True),
       Subcommand_Item
         (Project_Command, "sync", Project_Sync,
          "--remove-missing|--format|--json|--output", Requires_Store => True),

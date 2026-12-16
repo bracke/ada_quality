@@ -22,7 +22,8 @@ package body Ada_Quality_Discovery_Tests is
         (Ada_Quality.CLI.Run (Ada_Quality.CLI_Arguments.Create
           ([To_Unbounded_String ("project"), To_Unbounded_String ("discover"), To_Unbounded_String (Root),
             To_Unbounded_String ("--database"), To_Unbounded_String (Database_Path),
-            To_Unbounded_String ("--format"), To_Unbounded_String ("json")])));
+            To_Unbounded_String ("--format"), To_Unbounded_String ("json"),
+            To_Unbounded_String ("--read-only")])));
    begin
       T.Create (Temp, "aq-discovery-readonly");
       declare
@@ -50,9 +51,16 @@ package body Ada_Quality_Discovery_Tests is
          Ada_Quality.Storage.Close (Store);
          Before := To_Unbounded_String (GNAT.SHA256.Digest (Project_Tools.Files.Read_Raw_File (Database_Path)));
          Code := Invoke (Database_Path, Root);
-         Assert (Code = 0, "existing authoritative registry supports read-only discovery");
+         Assert (Code = 0, "explicit read-only discovery contract must be supported by the qualified producer");
          Assert (GNAT.SHA256.Digest (Project_Tools.Files.Read_Raw_File (Database_Path)) = To_String (Before),
                  "read-only discovery preserves registry identity, project eligibility and unrelated history bytes");
+         Code := Ada_Quality.CLI.Run (Ada_Quality.CLI_Arguments.Create
+           ([To_Unbounded_String ("project"), To_Unbounded_String ("discover"), To_Unbounded_String (Root),
+             To_Unbounded_String ("--database"), To_Unbounded_String (Database_Path),
+             To_Unbounded_String ("--read-only"), To_Unbounded_String ("--add")]));
+         Assert (Code /= 0, "read-only discovery cannot be combined with registration authority");
+         Assert (GNAT.SHA256.Digest (Project_Tools.Files.Read_Raw_File (Database_Path)) = To_String (Before),
+                 "conflicting discovery authority refuses before any state mutation");
          Ada_Quality.Storage.Open (Store, Database_Path, Create_If_Missing => False);
          Assert (Natural (Ada_Quality.Storage.Registry.Projects (Store).Length) = 1,
                  "discovery must not register found projects implicitly");

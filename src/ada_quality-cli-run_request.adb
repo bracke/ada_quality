@@ -53,6 +53,12 @@ begin
 
    Validate_Options (Selected_Command, Selected_Subcommand);
 
+   if Selected_Subcommand = Ada_Quality.CLI_Metadata.Project_Discover
+     and then Has_Flag ("--read-only") and then Has_Flag ("--add")
+   then
+      raise Usage_Error with "read-only discovery conflicts with registration authority --add";
+   end if;
+
    if Option ("--color", "") = "never" or else
      (for some J in 1 .. Argument_Count => Argument (J) = "--no-color")
    then
