@@ -1,0 +1,13 @@
+with "../dependency_inventory.gpr";
+with "aunit";
+project Dependency_Inventory_Tests is
+   for Source_Dirs use ("src");
+   for Main use ("dependency_inventory_tests.adb");
+   for Object_Dir use "obj/dependency_inventory";
+   for Exec_Dir use "bin";
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120");
+   end Compiler;
+end Dependency_Inventory_Tests;

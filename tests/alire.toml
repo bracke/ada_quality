@@ -15,5 +15,11 @@ ada_quality = "*"
 [[pins]]
 ada_quality = { path = ".." }
 
+[[depends-on]]
+tomllib = "*"
+
+[[pins]]
+tomllib = { path = "../../tomllib" }
+
 [build-profiles]
 "*" = "development"

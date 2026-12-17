@@ -291,6 +291,18 @@ begin
       end if;
    end;
 
+   declare
+      Snapshots : constant Project_Tools.Processes.Captured_Process :=
+        Project_Tools.Processes.Capture
+          ("snapshot suite", Tests_Dir, Binary ("snapshot_quiescence_tests"),
+           Project_Tools.Processes.No_Arguments, Quiet => True);
+   begin
+      if Snapshots.Status /= 0 then
+         Fail ("instrumented snapshot tests failed" & ASCII.LF & To_String (Snapshots.Output));
+         return;
+      end if;
+   end;
+
    Exercise_CLI;
 
    declare

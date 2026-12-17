@@ -1,3 +1,4 @@
+with "tomllib";
 with "aunit";
 with "database";
 with "hostkit";
@@ -11,11 +12,11 @@ project Coverage is
    Coverage_Root := external ("ADA_QUALITY_COVERAGE_ROOT", ".");
 
    for Languages use ("Ada", "C");
-   for Source_Dirs use ("src", "../src", "../config");
+   for Source_Dirs use ("src", "../src", "../src/dependencies", "../config");
    for Object_Dir use Coverage_Root & "/obj";
    for Exec_Dir use Coverage_Root & "/bin";
    for Main use ("ada_quality_tests.adb", "ada_quality_cli.adb", "ada_quality_check_all.adb",
-                 "candidate_owner_fixture.adb", "candidate_assessment_probe.adb");
+                 "candidate_owner_fixture.adb", "candidate_assessment_probe.adb", "snapshot_quiescence_tests.adb");
    for Create_Missing_Dirs use "True";
 
    Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage", "-fprofile-update=atomic");

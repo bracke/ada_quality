@@ -1,4 +1,5 @@
 with "../ada_quality.gpr";
+with "../dependency_inventory.gpr";
 with "aunit";
 
 project Ada_Quality_Tests is
