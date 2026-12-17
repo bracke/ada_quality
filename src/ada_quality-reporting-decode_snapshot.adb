@@ -59,6 +59,17 @@ separate (Ada_Quality.Reporting)
          Rows (Projects_Table).Clear;
       end Decode_Projects;
 
+      function Has_External_Work (Decoded : Assessment_Payload_Data; State : Assessment_Status) return Boolean is
+         Head : Ada_Quality.Operation_Journal.Head;
+      begin
+         if Length (Decoded.Operation_Head) = 0 then return State = Assessment_Running; end if;
+         if not Ada_Quality.Operation_Journal.Decode (To_String (Decoded.Operation_Head), Head) then
+            raise Integrity_Error with "assessment operation head cannot establish snapshot quiescence";
+         end if;
+         return Head.State in Assessment_Operations.Running | Assessment_Operations.Interrupted
+           | Assessment_Operations.Recovering;
+      end Has_External_Work;
+
       procedure Decode_Runs is
       begin
          for Row of Rows (Assessments_Table) loop
@@ -73,6 +84,7 @@ separate (Ada_Quality.Reporting)
                then
                   raise Integrity_Error with Context & ": run is not owned by a registered project";
                end if;
+               Item.External_Work_Present := Item.External_Work_Present or else Has_External_Work (Decoded, State);
                Item.All_Runs.Append
                  (Run_Record'(Id => Row.Id, Project_Id => Row.Parent_Id, State => State,
                    Source_Id => Decoded.Source_Fingerprint,

@@ -9,6 +9,7 @@ with Ada_Quality.Indicators;
 with Ada_Quality.Persistence;
 with Ada_Quality.Operation_Validation;
 with Ada_Quality.Operation_Records;
+with Ada_Quality.Operation_Journal;
 with Database;
 with Database.Catalog;
 with Database.Predicates;
@@ -345,6 +346,7 @@ package body Ada_Quality.Reporting is
    begin
       Item.Opened := False;
       Item.Operation_Records_Present := False;
+      Item.External_Work_Present := False;
       Item.Version := Supported_Schema;
       Item.Database_Id := Null_Unbounded_String;
       Item.Identity := Null_Unbounded_String;

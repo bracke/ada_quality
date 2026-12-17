@@ -473,6 +473,7 @@ private
    type Session is new Ada.Finalization.Limited_Controlled with record
       Opened     : Boolean := False;
       Operation_Records_Present : Boolean := False;
+      External_Work_Present : Boolean := False;
       Version    : Positive := Supported_Schema;
       Database_Id : UString;
       Identity   : UString;

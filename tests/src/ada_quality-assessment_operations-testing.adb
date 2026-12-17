@@ -400,8 +400,13 @@ package body Ada_Quality.Assessment_Operations.Testing is
               "publication lost its exact immutable outcome or retained ownership");
       Refuse (Running, Second_Worker, 280, 500);
       Refuse (Completed, Second_Worker, 280, 0, Outcome => Evidence);
-      Assert (not J.Decode (J.Encode (Current) & "|extra", Decoded) and then Decoded.Last_Event = 0,
-              "head accepted an unknown schema extension or retained prior authority");
+      declare
+         Accepted : constant Boolean := J.Decode (J.Encode (Current) & "|extra", Decoded);
+      begin
+         Assert (not Accepted, "head accepted an unknown schema extension");
+         Assert (Decoded.Last_Event = 0 and then Decoded.Fence = 0 and then not Is_Present (Decoded.Owner),
+                 "a refused head retained prior event, fence or worker authority");
+      end;
    end Check_Lease_Journal;
 
    procedure Check_Request_Persistence is
