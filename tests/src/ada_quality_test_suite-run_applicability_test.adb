@@ -147,19 +147,27 @@ begin
      Ada_Quality.Checks.Test_Suite_Executable (Root) = Root & "/tests/bin/example_tests",
      "nested arrays cannot impersonate absent top-level project and executable declarations");
    Assert (Ada_Quality.Checks.Dedicated_Proof_Projects (Root)'Length = 0,
-     "a project without spark*.gpr files proves its main project");
+     "a project without dedicated proof files proves its main project");
    Project_Tools.Files.Write_Text_File
      (Root & "/spark_b.gpr", "project Spark_B is end Spark_B;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
      (Root & "/spark_a.gpr", "project Spark_A is end Spark_A;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
      (Root & "/example.gpr", "project Example is end Example;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/example_spark.gpr", "project Example_Spark is end Example_Spark;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/spark_c_spark.gpr", "project Spark_C_Spark is end Spark_C_Spark;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/example_spark_extra.gpr", "project Example_Spark_Extra is end Example_Spark_Extra;" & ASCII.LF);
    declare
       Proofs : constant Project_Tools.Files.Path_List := Ada_Quality.Checks.Dedicated_Proof_Projects (Root);
    begin
-      Assert (Proofs'Length = 2 and then
-        Ada.Strings.Unbounded.To_String (Proofs (Proofs'First)) = Root & "/spark_a.gpr" and then
-        Ada.Strings.Unbounded.To_String (Proofs (Proofs'Last)) = Root & "/spark_b.gpr",
+      Assert (Proofs'Length = 4 and then
+        Ada.Strings.Unbounded.To_String (Proofs (Proofs'First)) = Root & "/example_spark.gpr" and then
+        Ada.Strings.Unbounded.To_String (Proofs (Proofs'First + 1)) = Root & "/spark_a.gpr" and then
+        Ada.Strings.Unbounded.To_String (Proofs (Proofs'First + 2)) = Root & "/spark_b.gpr" and then
+        Ada.Strings.Unbounded.To_String (Proofs (Proofs'Last)) = Root & "/spark_c_spark.gpr",
         "dedicated proof projects are found in name order");
    end;
    Ada.Directories.Create_Path (Root & "/bin");

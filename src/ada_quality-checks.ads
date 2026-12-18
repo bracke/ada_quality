@@ -133,10 +133,10 @@ package Ada_Quality.Checks is
    --  an empty string when the tests crate has no manifest.
 
    function Dedicated_Proof_Projects (Root : String) return Project_Tools.Files.Path_List;
-   --  List the dedicated proof projects of a project: `spark*.gpr` files directly in Root, which name only the SPARK
+   --  List dedicated `spark*.gpr` and `*_spark.gpr` files directly in Root. These name only the SPARK
    --  units to prove. PRF-01 proves these instead of the main project when there are any.
    --  @param Root Canonical project root.
-   --  @return Project file paths in name order; empty when the project has no dedicated proof project.
+   --  @return Project file paths in name order, or an empty list when none are present.
 
    function Declares_SPARK (Root : String) return Boolean;
    --  Determine whether any project source declares `SPARK_Mode` outside comments and strings.

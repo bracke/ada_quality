@@ -303,10 +303,20 @@ package body Ada_Quality.Checks is
    begin
       if Ada.Directories.Exists (Root) then
          Ada.Directories.Start_Search
-           (Search, Root, "spark*.gpr", [Ada.Directories.Ordinary_File => True, others => False]);
+           (Search, Root, "*.gpr", [Ada.Directories.Ordinary_File => True, others => False]);
          while Ada.Directories.More_Entries (Search) loop
             Ada.Directories.Get_Next_Entry (Search, Item);
-            Names.Append (To_Unbounded_String (Ada.Directories.Full_Name (Item)));
+            declare
+               Name : constant String := Ada.Directories.Simple_Name (Item);
+               Suffix : constant String := "_spark.gpr";
+            begin
+               if Ada.Strings.Fixed.Index (Name, "spark") = Name'First
+                 or else (Name'Length > Suffix'Length and then
+                          Name (Name'Last - Suffix'Length + 1 .. Name'Last) = Suffix)
+               then
+                  Names.Append (To_Unbounded_String (Ada.Directories.Full_Name (Item)));
+               end if;
+            end;
          end loop;
          Ada.Directories.End_Search (Search);
          Text_Sorting.Sort (Names);
