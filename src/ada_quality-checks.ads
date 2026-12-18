@@ -120,6 +120,14 @@ package Ada_Quality.Checks is
    function Current_Toolchain_Fingerprint (Root : String) return String;
    --  Query the project's selected Alire/GNAT toolchain and return its stable identity.
 
+   function Named_Project_File
+     (Root, Name : String; Files : Project_Tools.Files.Path_List) return String;
+   --  Find Name in the filtered source inventory, preferring a root-level match.
+   --  @param Root Canonical project root.
+   --  @param Name Project filename including its extension.
+   --  @param Files Source project files eligible for staging.
+   --  @return The matching path or an empty string when absent.
+
    function Test_Project_File (Root : String) return String;
    --  Locate the project file of a project's AUnit tests crate from Root/tests/alire.toml.
    --  @param Root Canonical project root.

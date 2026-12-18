@@ -27,6 +27,21 @@ declare
 begin
    if Project_Tools.Files.Exists (Root) then Project_Tools.Files.Delete_Tree (Root); end if;
    Ada.Directories.Create_Path (Root & "/src");
+   declare
+      function Selected return String is
+        (Ada_Quality.Checks.Named_Project_File
+           (Root, "fixture.gpr", Project_Tools.Files.List_Tree
+              (Root, "*.gpr", Ada_Quality.Project_Inventory.Excluded_Source_Directories)));
+      Project : constant String := "project Fixture is end Fixture;" & ASCII.LF;
+   begin
+      Ada.Directories.Create_Path (Root & "/obj/archive");
+      Project_Tools.Files.Write_Text_File (Root & "/obj/archive/fixture.gpr", Project);
+      Assert (Selected = "", "generated project copies must never select an unstaged project");
+      Project_Tools.Files.Write_Text_File (Root & "/src/fixture.gpr", Project);
+      Assert (Selected = Root & "/src/fixture.gpr", "nested source projects remain discoverable");
+      Project_Tools.Files.Write_Text_File (Root & "/fixture.gpr", Project);
+      Assert (Selected = Root & "/fixture.gpr", "the root project takes precedence");
+   end;
    Assert (Ada_Quality.Checks.Valid_Release_Manifest (Release_Manifest) and then
      not Ada_Quality.Checks.Valid_Release_Manifest
        ("name = ""example""" & ASCII.LF & "version = ""1.0.0""" & ASCII.LF &

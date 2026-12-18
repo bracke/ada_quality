@@ -238,6 +238,22 @@ package body Ada_Quality.Checks is
      (if not SPARK_Declared then Proof_Not_Applicable
       elsif Project_Available then Proof_Ready else Proof_Blocked);
 
+   function Named_Project_File
+     (Root, Name : String; Files : Project_Tools.Files.Path_List) return String
+   is
+      Preferred : constant String := Project_Tools.Files.Join (Root, Name);
+      Nested    : Ada.Strings.Unbounded.Unbounded_String;
+   begin
+      for Item of Files loop
+         if To_String (Item) = Preferred then
+            return Preferred;
+         elsif Length (Nested) = 0 and then Ada.Directories.Simple_Name (To_String (Item)) = Name then
+            Nested := Item;
+         end if;
+      end loop;
+      return To_String (Nested);
+   end Named_Project_File;
+
    function Manifest_Project_Files (Root, Text : String) return Text_Vectors.Vector is
       Result : Text_Vectors.Vector;
    begin

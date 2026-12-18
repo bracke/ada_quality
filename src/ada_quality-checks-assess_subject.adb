@@ -16,11 +16,11 @@ is
    Manifest_Data : constant String :=
      (if Project_Tools.Files.File_Exists (Manifest)
       then Ada_Quality.Bounded_Files.Read (Manifest, Maximum_File_Bytes) else "");
-   GPR           : constant String :=
-     Project_Tools.Files.Find_File (Root, Ada.Directories.Simple_Name (Root) & ".gpr");
    Any_GPR       : constant Project_Tools.Files.Path_List :=
      Project_Tools.Files.List_Tree
        (Root, "*.gpr", Ada_Quality.Project_Inventory.Excluded_Source_Directories);
+   GPR           : constant String :=
+     Named_Project_File (Root, Ada.Directories.Simple_Name (Root) & ".gpr", Any_GPR);
    function Selected_Project_Files return Text_Vectors.Vector is
       Result : Text_Vectors.Vector := Manifest_Project_Files (Root, Manifest_Data);
       Name   : constant Project_Tools.TOML.String_Parse_Result :=
@@ -28,8 +28,8 @@ is
    begin
       if Result.Is_Empty and then Name.Status = Project_Tools.TOML.Parsed_String then
          declare
-            Named_GPR : constant String := Project_Tools.Files.Find_File
-              (Root, To_String (Name.Value) & ".gpr");
+            Named_GPR : constant String := Named_Project_File
+              (Root, To_String (Name.Value) & ".gpr", Any_GPR);
          begin
             if Named_GPR'Length > 0 then Result.Append (To_Unbounded_String (Named_GPR)); end if;
          end;
@@ -434,7 +434,7 @@ is
          Project_File : constant String :=
            Project_Tools.Files.Join
              (To_String (Execution_Root), Relative
-                (Root, (if GPR'Length > 0 then GPR else To_String (Any_GPR (Any_GPR'First)))));
+                (Root, To_String (Project_GPRs.First_Element)));
          Output_Dir : constant String := Ada_Quality.Workspaces.Scratch_Path (Stage, "gnatdoc");
       begin
          if Project_Tools.Files.Exists (Output_Dir) then
@@ -652,7 +652,7 @@ is
          Project_File : constant String :=
            Project_Tools.Files.Join
              (To_String (Execution_Root), Relative
-                (Root, (if GPR'Length > 0 then GPR else To_String (Any_GPR (Any_GPR'First)))));
+                (Root, To_String (Project_GPRs.First_Element)));
       begin
          Proof_Run := Prove (Project_File);
          Add (Tool_Result (PRF_01, Proof_Run, "declared SPARK units proved", "SPARK proof failed or is incomplete"));
