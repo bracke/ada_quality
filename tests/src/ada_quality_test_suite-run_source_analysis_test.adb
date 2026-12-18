@@ -111,9 +111,24 @@ begin
         (Subunit_Root & "/src/example-wrong.adb",
          "separate (Example)" & ASCII.LF & "procedure Other is" & ASCII.LF & "begin" & ASCII.LF &
          "   null;" & ASCII.LF & "end Other;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Subunit_Root & "/src/example-child.ads",
+         "private" & ASCII.LF & "--  Child declaration." & ASCII.LF &
+         "package Example.Child is" & ASCII.LF & "end Example.Child;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Subunit_Root & "/src/example-bad.ads",
+         "private" & ASCII.LF & "package Example.Different is" & ASCII.LF & "end Example.Different;" & ASCII.LF);
+      declare
+         Data_Root : constant String := Root & "/framing";
+      begin
+         Ada.Directories.Create_Path (Data_Root);
+         Project_Tools.Files.Write_Raw_File (Data_Root & "/data.txt", String'(1 .. 16_384 => 'x') & "z");
+         Assert (Ada_Quality.Checks.Source_Fingerprint (Data_Root) = "9ca3d163145813c3",
+                 "v2 fingerprint framing survives a chunk boundary");
+      end;
       Subunits := Ada_Quality.Checks.Analyze_Source (Subunit_Root, Policy);
-      Assert (Subunits.Naming_Errors = 1,
-        "a subunit file is named after its parent and subunit; a mismatched subunit is a finding");
+      Assert (Subunits.Naming_Errors = 2,
+        "split private declarations and subunits retain exact file name checks");
    end;
    Assert (Metrics.Undocumented_Specs = 1,
      "a standalone package documentation comment is required");

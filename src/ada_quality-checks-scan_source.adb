@@ -294,10 +294,12 @@ begin
                if not Unit_Name_Checked then
                   declare
                      First : Positive := Words.First_Index;
+                     Declaration : Positive;
                   begin
                      if To_String (Words (First)) = "private" and then First < Words.Last_Index then
                         First := First + 1;
                      end if;
+                     Declaration := First;
                      --  A subunit's file is named after its parent followed by the subunit name.
                      if To_String (Words (First)) = "separate" then
                         for K in First + 1 .. Words.Last_Index loop
@@ -311,12 +313,9 @@ begin
                         First := First + 2;
                      elsif To_String (Words (First)) in "package" | "procedure" | "function" then
                         First := First + 1;
-                     else
-                        First := Words.Last_Index;
                      end if;
                      if First <= Words.Last_Index and then
-                       To_String (Words ((if To_String (Words (Words.First_Index)) = "private"
-                         then Words.First_Index + 1 else Words.First_Index))) in
+                       To_String (Words (Declaration)) in
                            "package" | "procedure" | "function"
                      then
                         declare

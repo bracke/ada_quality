@@ -1,3 +1,4 @@
+with Ada.Streams.Stream_IO;
 separate (Ada_Quality.Checks)
    function Tree_Fingerprint
      (Root             : String;
@@ -27,6 +28,37 @@ separate (Ada_Quality.Checks)
          Add_Field (Name);
          Add_Field (Content);
       end Add_Record;
+
+      procedure Add_Source (Path, Name : String; Size : Natural) is
+         package IO renames Ada.Streams.Stream_IO;
+         File : IO.File_Type;
+         Buffer : Ada.Streams.Stream_Element_Array (1 .. 16_384);
+         Last : Ada.Streams.Stream_Element_Offset;
+         Count : Natural := 0;
+      begin
+         Add_Field ("source-file");
+         Add_Field (Name);
+         Add_To_Hash (Ada.Strings.Fixed.Trim (Size'Image, Ada.Strings.Both) & ":");
+         IO.Open (File, IO.In_File, Path);
+         while not IO.End_Of_File (File) loop
+            IO.Read (File, Buffer, Last);
+            if Natural (Last) not in 1 .. Size - Count then
+               raise Constraint_Error with "source size changed during fingerprint: " & Name;
+            end if;
+            for Byte of Buffer (1 .. Last) loop
+               Hash := (Hash xor Interfaces.Unsigned_64 (Byte)) * 16#100000001B3#;
+            end loop;
+            Count := Count + Natural (Last);
+         end loop;
+         IO.Close (File);
+         if Count /= Size then
+            raise Constraint_Error with "source truncated during fingerprint: " & Name;
+         end if;
+      exception
+         when others =>  --  AQ: audited exception boundary
+            if IO.Is_Open (File) then IO.Close (File); end if;
+            raise;
+      end Add_Source;
    begin
       Add_Field ("ada-quality-tree-fingerprint-v2");
       for Path of Files loop
@@ -40,21 +72,14 @@ separate (Ada_Quality.Checks)
                   declare
                      Size : constant Ada.Directories.File_Size := Ada.Directories.Size (To_String (Path));
                   begin
-                     --  Source files are read whole; artifact files are hashed as a stream, so only the aggregate
-                     --  limit bounds them.
                      if Ignore_Generated and then Size > Ada.Directories.File_Size (Maximum_File_Bytes) then
                         raise Constraint_Error with "project file exceeds fingerprint size limit: " & Name;
-                     elsif Natural (Size) > Maximum_Fingerprint_Bytes - Total_Bytes then
+                     elsif Size > Ada.Directories.File_Size (Maximum_Fingerprint_Bytes - Total_Bytes) then
                         raise Constraint_Error with "project exceeds aggregate fingerprint size limit";
                      end if;
                      Total_Bytes := Total_Bytes + Natural (Size);
                      if Ignore_Generated then
-                        declare
-                           Data : constant String :=
-                             Ada_Quality.Bounded_Files.Read (To_String (Path), Maximum_File_Bytes);
-                        begin
-                           Add_Record ("source-file", Name, Data);
-                        end;
+                        Add_Source (To_String (Path), Name, Natural (Size));
                      else
                         Add_Record
                           ("artifact-file", Name,
