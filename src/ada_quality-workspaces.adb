@@ -596,6 +596,20 @@ package body Ada_Quality.Workspaces is
          if Project_Tools.Files.File_Exists (Lockfile) then
             Copy_Pins (Canonical, Into, Lockfile, Pin_Depth);
          end if;
+         --  The AUnit build resolves its own manifest from tests/. Include its pins
+         --  in both the operation identity and the isolated workspace.
+         if Pin_Depth = 1 then
+            declare
+               Tests : constant String := Source_Path & "/tests";
+               Test_Manifest : constant String := Tests & "/alire.toml";
+            begin
+               if Project_Tools.Links.Is_Link (Tests) or else Project_Tools.Links.Is_Link (Test_Manifest) then
+                  raise Workspace_Error with "linked test manifest rejected";
+               elsif Project_Tools.Files.File_Exists (Test_Manifest) then
+                  Copy_Pins (Canonical & "/tests", Into & "/tests", Test_Manifest, Pin_Depth);
+               end if;
+            end;
+         end if;
       end Copy_Crate;
    begin
       Cleanup (Item);
