@@ -65,7 +65,7 @@ package body Ada_Quality.Checks is
      Ada_Quality.Resource_Limits.Maximum_Project_Files;
    Maximum_File_Bytes : constant Positive :=
      Ada_Quality.Resource_Limits.Maximum_File_Bytes;
-   Maximum_Fingerprint_Bytes : constant Positive :=
+   Maximum_Analysis_Bytes : constant Positive :=
      Ada_Quality.Resource_Limits.Maximum_Aggregate_Bytes;
 
    function Contains (Text, Pattern : String) return Boolean is

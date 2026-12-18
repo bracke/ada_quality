@@ -13,7 +13,8 @@ lines whose normalized text begins with an elapsed-time, duration, timestamp, or
 omitted from output comparison; assertions that merely mention those words remain exact. The state fingerprint
 combines source files with conventional `bin`, `obj`, coverage, library, and proof artifact trees, so runtime
 artifact changes are visible. Artifact files are hashed as a stream, so large executables count only toward the
-1 GiB aggregate fingerprint limit; source files are streamed in 16 KiB chunks and remain limited to 64 MiB each. When the
+1 GiB aggregate artifact limit. Source fingerprints stream 16 KiB chunks and allow 256 MiB per file and
+4 GiB per source tree, matching the staging byte ceilings. When the
 artifacts cannot be fingerprinted within those limits, TST-04 is blocked with the reason and the assessment
 continues. Tree fingerprints hash a version marker and length-framed kind, relative-path, and content records, so
 neither filename/content boundaries nor embedded delimiter bytes can alias another tree. JSON member order is

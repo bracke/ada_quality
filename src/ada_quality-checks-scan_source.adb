@@ -155,7 +155,7 @@ begin
          if Size > Ada.Directories.File_Size (Maximum_File_Bytes) then
             raise Constraint_Error with "source file exceeds maximum size: " & Path;
          elsif Total_Bytes >
-           Ada.Directories.File_Size (Maximum_Fingerprint_Bytes) - Size
+           Ada.Directories.File_Size (Maximum_Analysis_Bytes) - Size
          then
             raise Constraint_Error with "source analysis exceeds aggregate byte limit";
          end if;

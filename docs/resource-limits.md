@@ -9,8 +9,10 @@
 | Source/staging-tree depth | 128 directories or local-pin levels | traversal or staging fails closed |
 | Project/staging entries | 100,000 files or links | traversal or staging fails closed |
 | Project discovery entries/depth | 100,000 / 128 | discovery skips links/generated trees and fails closed |
-| Individual source input | 64 MiB | rejected before reading file content |
-| Aggregate source input | 1 GiB | cumulative pre-read accounting |
+| Individual streamed source fingerprint | 256 MiB | checked before streaming in 16 KiB chunks |
+| Aggregate source fingerprint | 4 GiB | checked cumulatively before reading each file |
+| Individual whole-file analysis input | 64 MiB | rejected before reading file content |
+| Aggregate analysis input | 1 GiB | cumulative pre-read accounting |
 | Whole-file textual metadata | 64 MiB | streaming bounded reader rejects excess before allocation |
 | Key/signature metadata | 64 KiB | no-follow descriptor reader rejects excess |
 | Changed-file path / list | 4 KiB per path / 64 MiB aggregate | bounded line input and cumulative accounting |

@@ -6,7 +6,13 @@ separate (Ada_Quality.Checks)
       Ignore_Generated : Boolean) return String
    is
       Hash  : Interfaces.Unsigned_64 := 16#CBF29CE484222325#;
-      Total_Bytes : Natural := 0;
+      Total_Bytes : Ada.Directories.File_Size := 0;
+      Limit : constant Ada.Directories.File_Size :=
+        (if Ignore_Generated then Ada.Directories.File_Size
+           (Ada_Quality.Resource_Limits.Maximum_Fingerprint_Total_Bytes)
+         else Ada.Directories.File_Size (Ada_Quality.Resource_Limits.Maximum_Aggregate_Bytes));
+      File_Limit : constant Ada.Directories.File_Size :=
+        Ada.Directories.File_Size (Ada_Quality.Resource_Limits.Maximum_Fingerprint_File_Bytes);
 
       procedure Add_To_Hash (Text : String) is
       begin
@@ -72,12 +78,12 @@ separate (Ada_Quality.Checks)
                   declare
                      Size : constant Ada.Directories.File_Size := Ada.Directories.Size (To_String (Path));
                   begin
-                     if Ignore_Generated and then Size > Ada.Directories.File_Size (Maximum_File_Bytes) then
+                     if Ignore_Generated and then Size > File_Limit then
                         raise Constraint_Error with "project file exceeds fingerprint size limit: " & Name;
-                     elsif Size > Ada.Directories.File_Size (Maximum_Fingerprint_Bytes - Total_Bytes) then
+                     elsif Size > Limit - Total_Bytes then
                         raise Constraint_Error with "project exceeds aggregate fingerprint size limit";
                      end if;
-                     Total_Bytes := Total_Bytes + Natural (Size);
+                     Total_Bytes := Total_Bytes + Size;
                      if Ignore_Generated then
                         Add_Source (To_String (Path), Name, Natural (Size));
                      else

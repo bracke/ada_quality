@@ -4,6 +4,9 @@ package Ada_Quality.Resource_Limits is
    Maximum_Project_Files     : constant Positive := 100_000;
    Maximum_File_Bytes        : constant Positive := 64 * 1_024 * 1_024;
    Maximum_Aggregate_Bytes   : constant Positive := 1_024 * 1_024 * 1_024;
+   --  Streamed source fingerprints can cover a full staged dependency tree.
+   Maximum_Fingerprint_File_Bytes : constant Positive := 256 * 1_024 * 1_024;
+   Maximum_Fingerprint_Total_Bytes : constant Long_Long_Integer := 4 * 1_024 * 1_024 * 1_024;
    Maximum_Staging_File_Bytes : constant Positive := 256 * 1_024 * 1_024;
    Maximum_Staging_Aggregate_Bytes : constant Long_Long_Integer :=
      4 * 1_024 * 1_024 * 1_024;

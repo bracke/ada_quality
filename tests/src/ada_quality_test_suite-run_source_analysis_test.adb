@@ -1,3 +1,4 @@
+with Ada.Streams.Stream_IO;
 separate (Ada_Quality_Test_Suite)
 --  AQ-WAIVER: SRC-03 target=run_source_analysis_test owner=aq expires=2027-11-21 justification=fixture-matrix
 procedure Run_Source_Analysis_Test is
@@ -120,11 +121,31 @@ begin
          "private" & ASCII.LF & "package Example.Different is" & ASCII.LF & "end Example.Different;" & ASCII.LF);
       declare
          Data_Root : constant String := Root & "/framing";
+         package IO renames Ada.Streams.Stream_IO;
+         File : IO.File_Type;
+         Path : constant String := Data_Root & "/data.txt";
+         Rejected : Boolean := False;
       begin
          Ada.Directories.Create_Path (Data_Root);
          Project_Tools.Files.Write_Raw_File (Data_Root & "/data.txt", String'(1 .. 16_384 => 'x') & "z");
          Assert (Ada_Quality.Checks.Source_Fingerprint (Data_Root) = "9ca3d163145813c3",
                  "v2 fingerprint framing survives a chunk boundary");
+         IO.Open (File, IO.Out_File, Path);
+         IO.Set_Index (File, 268_435_456);
+         IO.Write (File, [1 => 42]);
+         IO.Close (File);
+         Assert (Ada_Quality.Checks.Source_Fingerprint (Data_Root)'Length = 16,
+                 "streamed source at the 256 MiB limit");
+         IO.Open (File, IO.Append_File, Path);
+         IO.Write (File, [1 => 43]);
+         IO.Close (File);
+         begin
+            Assert (Ada_Quality.Checks.Source_Fingerprint (Data_Root) = "", "oversized source accepted");
+         exception
+            when Constraint_Error => Rejected := True;
+         end;
+         Ada.Directories.Delete_File (Path);
+         Assert (Rejected, "reject a source one byte over the streamed limit");
       end;
       Subunits := Ada_Quality.Checks.Analyze_Source (Subunit_Root, Policy);
       Assert (Subunits.Naming_Errors = 2,
