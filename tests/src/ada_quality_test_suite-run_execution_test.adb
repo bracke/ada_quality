@@ -365,12 +365,26 @@ begin
       "   end Compiler;" & ASCII.LF &
       "end Warning_Gate;" & ASCII.LF);
    declare
+      function Diagnostic (Text : String; Suite : Boolean := True) return String
+        renames Ada_Quality.Execution.Failure_Diagnostic;
+      Noise : constant String (1 .. 300) := [others => 'x'];
+      Marker : constant String := ASCII.LF & "[diagnostic truncated]";
+   begin
+      Assert (Diagnostic ("short") = "short" and then
+        Diagnostic (Noise & ASCII.LF & "FAIL case") = "FAIL case" & Marker and then
+        Diagnostic (Noise & ASCII.LF & "ERROR case") = "ERROR case" & Marker and then
+        Diagnostic (Noise & "FAIL case") = Noise (1 .. 256) & Marker and then
+        Diagnostic (Noise & ASCII.LF & "FAIL case", False) = Noise (1 .. 256) & Marker,
+        "prefer the first AUnit failure line only for suite diagnostics and preserve the byte bound");
+   end;
+   declare
       Warning_Build : constant Ada_Quality.Execution.Run_Result :=
         Ada_Quality.Execution.Run
           (Hostile_Root, "gprbuild",
            Project_Tools.Processes.Arguments
              ([Project_Tools.Processes.Argument ("-P"),
                Project_Tools.Processes.Argument ("warning_gate.gpr"),
+               Project_Tools.Processes.Argument ("-j4"),
                Project_Tools.Processes.Argument ("-f"),
                Project_Tools.Processes.Argument ("-p"),
                Project_Tools.Processes.Argument ("-v")]),

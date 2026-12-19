@@ -22,6 +22,25 @@ package body Ada_Quality.Execution is
    use type Ada.Real_Time.Time;
    use type Ada.Real_Time.Time_Span;
 
+   function Failure_Diagnostic (Output : String; AUnit : Boolean) return String is
+      Start : Positive := Output'First;
+   begin
+      if Output'Length <= 256 then return Output; end if;
+      if AUnit then
+         for J in Output'Range loop
+            if (J = Output'First or else Output (J - 1) = ASCII.LF) and then
+              ((Output'Last - J >= 4 and then Output (J .. J + 4) = "FAIL ") or else
+               (Output'Last - J >= 5 and then Output (J .. J + 5) = "ERROR "))
+            then
+               Start := J;
+               exit;
+            end if;
+         end loop;
+      end if;
+      return Output (Start .. Start + Natural'Min (255, Output'Last - Start)) &
+        ASCII.LF & "[diagnostic truncated]";
+   end Failure_Diagnostic;
+
    protected Run_Gate is
       entry Acquire;
       procedure Release;

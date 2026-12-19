@@ -864,8 +864,7 @@ package body Ada_Quality.Checks is
         (if Run.Truncated then " output-truncated" else "");
       Output : constant String := To_String (Run.Output);
       Diagnostic : constant String :=
-        (if Output'Length <= 256 then Output
-         else Output (Output'First .. Output'First + 255) & Ada.Characters.Latin_1.LF & "[diagnostic truncated]");
+        Ada_Quality.Execution.Failure_Diagnostic (Output, AUnit => Id = TST_01);
    begin
       case Run.Status is
          when Ada_Quality.Execution.Spawn_Error =>

@@ -34,6 +34,12 @@ package Ada_Quality.Execution is
    --  @field Truncated Whether output exceeded the configured limit.
    --  @field Command Auditable executable and argument summary.
 
+   function Failure_Diagnostic (Output : String; AUnit : Boolean) return String;
+   --  Select a bounded excerpt for failed tool evidence.
+   --  @param Output Captured tool output.
+   --  @param AUnit Prefer the first reported test failure or error.
+   --  @return Up to 256 captured bytes plus a marker for omitted output.
+
    function Run
      (Directory      : String;
       Program        : String;
