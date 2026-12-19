@@ -8,9 +8,7 @@ separate (Ada_Quality.Checks)
       Hash  : Interfaces.Unsigned_64 := 16#CBF29CE484222325#;
       Total_Bytes : Ada.Directories.File_Size := 0;
       Limit : constant Ada.Directories.File_Size :=
-        (if Ignore_Generated then Ada.Directories.File_Size
-           (Ada_Quality.Resource_Limits.Maximum_Fingerprint_Total_Bytes)
-         else Ada.Directories.File_Size (Ada_Quality.Resource_Limits.Maximum_Aggregate_Bytes));
+        Ada.Directories.File_Size (Ada_Quality.Resource_Limits.Maximum_Fingerprint_Total_Bytes);
       File_Limit : constant Ada.Directories.File_Size :=
         Ada.Directories.File_Size (Ada_Quality.Resource_Limits.Maximum_Fingerprint_File_Bytes);
 
