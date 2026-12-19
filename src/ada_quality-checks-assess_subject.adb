@@ -157,7 +157,7 @@ is
                Args ([Project_Tools.Processes.Argument ("exec"), Project_Tools.Processes.Argument ("--"),
                Project_Tools.Processes.Argument ("gprbuild"), Project_Tools.Processes.Argument ("-P"),
                Project_Tools.Processes.Argument (Warning_Project), Project_Tools.Processes.Argument ("-p"),
-               Project_Tools.Processes.Argument ("-f")]));
+               Project_Tools.Processes.Argument ("-j4"), Project_Tools.Processes.Argument ("-f")]));
             if Index = Project_GPRs.First_Index or else
               (Warning_Run.Status = Ada_Quality.Execution.Completed and then Warning_Run.Exit_Code = 0 and then
                (Current_Run.Status /= Ada_Quality.Execution.Completed or else Current_Run.Exit_Code /= 0))
@@ -552,13 +552,28 @@ is
      (Staged_Project : String;
       Staged_Checker : String;
       Recorded       : out Boolean) is
+      Directory : constant String :=
+        (if Staged_Project'Length = 0 then "" else Ada.Directories.Containing_Directory (Staged_Project));
+      Subcrate : constant Boolean := Directory'Length > 0 and then Directory /= To_String (Execution_Root)
+        and then Project_Tools.Files.File_Exists (Project_Tools.Files.Join (Directory, "alire.toml"));
    begin
       Recorded := False;
       if Project_Tools.Files.File_Exists (Staged_Checker) or else Staged_Project'Length = 0 then
          return;
       end if;
+      if Subcrate then
+         Release_Build_Run := Execute
+           ("release-dependency-update", Directory, Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
+            Args ([Project_Tools.Processes.Argument ("update")]));
+         if Release_Build_Run.Status /= Ada_Quality.Execution.Completed or else Release_Build_Run.Exit_Code /= 0 then
+            Add (Tool_Result (REL_01, Release_Build_Run,
+              "release checker dependencies resolve", "release checker dependency update failed"));
+            Recorded := True;
+            return;
+         end if;
+      end if;
       Release_Build_Run := Execute
-        ("release-checker-build", To_String (Execution_Root),
+        ("release-checker-build", (if Subcrate then Directory else To_String (Execution_Root)),
          Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
          Args ([Project_Tools.Processes.Argument ("exec"),
          Project_Tools.Processes.Argument ("--"), Project_Tools.Processes.Argument ("gprbuild"),

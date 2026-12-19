@@ -557,6 +557,17 @@ package body Ada_Quality.Workspaces is
          Manifest   : constant String := Project_Tools.Files.Join (Source_Path, "alire.toml");
          Lockfile   : constant String := Project_Tools.Files.Join (Canonical, "alire/alire.lock");
 
+         procedure Copy_Subcrate_Pins (Name : String) is
+            Directory : constant String := Source_Path & "/" & Name;
+            File : constant String := Directory & "/alire.toml";
+         begin
+            if Project_Tools.Links.Is_Link (Directory) or else Project_Tools.Links.Is_Link (File) then
+               raise Workspace_Error with "linked subcrate manifest rejected";
+            elsif Project_Tools.Files.File_Exists (File) then
+               Copy_Pins (Canonical & "/" & Name, Into & "/" & Name, File, Pin_Depth);
+            end if;
+         end Copy_Subcrate_Pins;
+
          procedure Copy_Lock is
          begin
             if not Project_Tools.Files.File_Exists (Lockfile) then return; end if;
@@ -596,19 +607,10 @@ package body Ada_Quality.Workspaces is
          if Project_Tools.Files.File_Exists (Lockfile) then
             Copy_Pins (Canonical, Into, Lockfile, Pin_Depth);
          end if;
-         --  The AUnit build resolves its own manifest from tests/. Include its pins
-         --  in both the operation identity and the isolated workspace.
+         --  Bind the manifests used for the suite and release builds to the same dependency closure.
          if Pin_Depth = 1 then
-            declare
-               Tests : constant String := Source_Path & "/tests";
-               Test_Manifest : constant String := Tests & "/alire.toml";
-            begin
-               if Project_Tools.Links.Is_Link (Tests) or else Project_Tools.Links.Is_Link (Test_Manifest) then
-                  raise Workspace_Error with "linked test manifest rejected";
-               elsif Project_Tools.Files.File_Exists (Test_Manifest) then
-                  Copy_Pins (Canonical & "/tests", Into & "/tests", Test_Manifest, Pin_Depth);
-               end if;
-            end;
+            Copy_Subcrate_Pins ("tests");
+            Copy_Subcrate_Pins ("tools");
          end if;
       end Copy_Crate;
    begin

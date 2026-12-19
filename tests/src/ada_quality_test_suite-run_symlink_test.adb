@@ -128,30 +128,40 @@ begin
      (Ada_Quality.Workspaces.Path (Stage) & "/../nested_pin_shared/src/shared.ads"),
      "staging accepts nested parent paths that normalize inside the private container");
    Ada_Quality.Workspaces.Cleanup (Stage);
-   Ada.Directories.Create_Path (Root & "/tests");
-   Project_Tools.Files.Write_Text_File
-     (Root & "/alire.toml", "name = ""local""" & ASCII.LF);
-   Project_Tools.Files.Write_Text_File
-     (Root & "/tests/alire.toml", "[[pins]]" & ASCII.LF &
-      "local = { path = "".."" }" & ASCII.LF &
-      "[[pins]]" & ASCII.LF & "shared = { path = ""../../nested_pin_shared"" }" & ASCII.LF);
-   Ada_Quality.Workspaces.Prepare (Stage, Root, "test-subcrate-pin");
-   Assert (Project_Tools.Files.File_Exists
-     (Ada_Quality.Workspaces.Path (Stage) & "/../nested_pin_shared/src/shared.ads"),
-     "the test crate can resolve its own sibling dependency");
-   Ada_Quality.Workspaces.Cleanup (Stage);
-   Assert (Ada_Quality.Workspaces.Source_Closure (Root)'Length = 2,
-           "test closure includes the sibling once and terminates the project back-reference");
-   Project_Tools.Files.Write_Text_File
-     (Root & "/tests/alire.toml", "[[pins]]" & ASCII.LF & "escape = { path = ""../../../outside"" }" & ASCII.LF);
-   Raised := False;
+   declare
+      procedure Check_Subcrate (Name : String) is
+         Directory : constant String := Root & "/" & Name;
+      begin
+         Ada.Directories.Create_Path (Directory);
+         Project_Tools.Files.Write_Text_File
+           (Root & "/alire.toml", "name = ""local""" & ASCII.LF);
+         Project_Tools.Files.Write_Text_File
+           (Directory & "/alire.toml", "[[pins]]" & ASCII.LF &
+            "local = { path = "".."" }" & ASCII.LF &
+            "[[pins]]" & ASCII.LF & "shared = { path = ""../../nested_pin_shared"" }" & ASCII.LF);
+         Ada_Quality.Workspaces.Prepare (Stage, Root, Name & "-subcrate-pin");
+         Assert (Project_Tools.Files.File_Exists
+           (Ada_Quality.Workspaces.Path (Stage) & "/../nested_pin_shared/src/shared.ads"),
+           Name & " crate can resolve its own sibling dependency");
+         Ada_Quality.Workspaces.Cleanup (Stage);
+         Assert (Ada_Quality.Workspaces.Source_Closure (Root)'Length = 2,
+                 Name & " closure includes the sibling once and terminates the project back-reference");
+         Project_Tools.Files.Write_Text_File
+           (Directory & "/alire.toml", "[[pins]]" & ASCII.LF &
+            "escape = { path = ""../../../outside"" }" & ASCII.LF);
+         Raised := False;
+         begin
+            Ada_Quality.Workspaces.Prepare (Stage, Root, Name & "-subcrate-escape");
+         exception
+            when Ada_Quality.Workspaces.Workspace_Error => Raised := True;
+         end;
+         Assert (Raised, Name & " pins cannot leave the private container");
+         Project_Tools.Files.Delete_Tree (Directory);
+      end Check_Subcrate;
    begin
-      Ada_Quality.Workspaces.Prepare (Stage, Root, "test-subcrate-escape");
-   exception
-      when Ada_Quality.Workspaces.Workspace_Error => Raised := True;
+      Check_Subcrate ("tests");
+      Check_Subcrate ("tools");
    end;
-   Assert (Raised, "test pins cannot leave the private container");
-   Project_Tools.Files.Delete_Tree (Root & "/tests");
    Ada.Directories.Create_Path (Monorepo & "/.git");
    Project_Tools.Files.Write_Text_File (Monorepo & "/.git/HEAD", "ref: refs/heads/main" & ASCII.LF);
    Ada.Directories.Create_Path (Monorepo & "/framework");
