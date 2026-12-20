@@ -36,6 +36,20 @@ package body Ada_Quality.Execution is
                exit;
             end if;
          end loop;
+      else
+         --  Compilation logs often begin with hundreds of successful units.
+         --  Keep the failing location, even when the path is unusually long.
+         declare
+            Position : Natural := Ada.Strings.Fixed.Index (Output, ": error: ");
+         begin
+            if Position = 0 then Position := Ada.Strings.Fixed.Index (Output, "gprbuild:"); end if;
+            if Position > 0 then
+               Start := Position;
+               while Start > Output'First and then Position - Start < 120 and then Output (Start - 1) /= ASCII.LF loop
+                  Start := Start - 1;
+               end loop;
+            end if;
+         end;
       end if;
       return Output (Start .. Start + Natural'Min (255, Output'Last - Start)) &
         ASCII.LF & "[diagnostic truncated]";

@@ -120,6 +120,12 @@ package Ada_Quality.Checks is
    function Current_Toolchain_Fingerprint (Root : String) return String;
    --  Query the project's selected Alire/GNAT toolchain and return its stable identity.
 
+   function Warning_Gate_Project (Path : String; Index : Positive) return String;
+   --  Build the BLD-03 project while preserving target-specific compiler switches.
+   --  @param Path Absolute path to the assessed project file.
+   --  @param Index Positive suffix of the generated warning project.
+   --  @return GPR text for the warning build.
+
    function Named_Project_File
      (Root, Name : String; Files : Project_Tools.Files.Path_List) return String;
    --  Find Name in the filtered source inventory, preferring a root-level match.

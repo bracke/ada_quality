@@ -40,6 +40,15 @@ begin
          Ada_Quality.Policy.Fingerprint (Round_Trip.Value) =
            Ada_Quality.Policy.Fingerprint (Loaded.Value),
          "rendered complete policies load with the same effective fingerprint");
+      Project_Tools.Files.Write_Text_File (Round_Trip_Path, "release_timeout_seconds = 7200" & ASCII.LF);
+      Round_Trip := Ada_Quality.Policy.Load_Overlay (Round_Trip_Path, Loaded.Value);
+      Assert (Round_Trip.Success, "a long release timeout can be selected explicitly");
+      Assert (Round_Trip.Value.Release_Timeout_Seconds = 7_200, "release override applies");
+      Assert (Round_Trip.Value.Process_Timeout_Seconds = 30, "other tool deadlines remain unchanged");
+      Assert (Ada_Quality.Policy.Fingerprint (Round_Trip.Value) /= Ada_Quality.Policy.Fingerprint (Loaded.Value),
+              "the separate release deadline is bound to the policy");
+      Project_Tools.Files.Write_Text_File (Round_Trip_Path, "release_timeout_seconds = 14401" & ASCII.LF);
+      Assert (not Ada_Quality.Policy.Load (Round_Trip_Path).Success, "reject unbounded release deadlines");
       Ada.Directories.Delete_File (Round_Trip_Path);
    end;
    declare

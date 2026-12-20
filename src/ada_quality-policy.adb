@@ -21,6 +21,7 @@ package body Ada_Quality.Policy is
          when Source_Lines_Key     => "maximum_source_lines",
          when Complexity_Key       => "maximum_complexity",
          when Timeout_Key          => "process_timeout_seconds",
+         when Release_Timeout_Key  => "release_timeout_seconds",
          when Output_Key           => "maximum_output_bytes",
          when Clean_Worktree_Key   => "require_clean_worktree");
 
@@ -34,6 +35,7 @@ package body Ada_Quality.Policy is
          when Source_Lines_Key     => Item.Maximum_Source_Lines,
          when Complexity_Key       => Item.Maximum_Complexity,
          when Timeout_Key          => Item.Process_Timeout_Seconds,
+         when Release_Timeout_Key  => Item.Release_Timeout_Seconds,
          when Output_Key           => Item.Maximum_Output_Bytes,
          when Clean_Worktree_Key   => raise Constraint_Error);
 
@@ -60,6 +62,7 @@ package body Ada_Quality.Policy is
          when Source_Lines_Key     => Sources.Maximum_Source_Lines,
          when Complexity_Key       => Sources.Maximum_Complexity,
          when Timeout_Key          => Sources.Process_Timeout_Seconds,
+         when Release_Timeout_Key  => Sources.Release_Timeout_Seconds,
          when Output_Key           => Sources.Maximum_Output_Bytes,
          when Clean_Worktree_Key   => Sources.Require_Clean_Worktree);
 
@@ -68,6 +71,7 @@ package body Ada_Quality.Policy is
          when Coverage_Minimum_Key => "TST-03",
          when Source_Lines_Key     => "SRC-06",
          when Complexity_Key       => "SRC-03",
+         when Release_Timeout_Key => "REL-01",
          when Timeout_Key | Output_Key =>
            "BLD-01,BLD-02,TST-01,TST-03,TST-04,DOC-02,DEP-01,REL-01,PRF-01",
          when Clean_Worktree_Key => "REL-04");
@@ -90,6 +94,7 @@ package body Ada_Quality.Policy is
             when Source_Lines_Key => Result.Present.Maximum_Source_Lines := True;
             when Complexity_Key => Result.Present.Maximum_Complexity := True;
             when Timeout_Key => Result.Present.Process_Timeout_Seconds := True;
+            when Release_Timeout_Key => Result.Present.Release_Timeout_Seconds := True;
             when Output_Key => Result.Present.Maximum_Output_Bytes := True;
             when Clean_Worktree_Key => Result.Present.Require_Clean_Worktree := True;
          end case;
@@ -116,6 +121,8 @@ package body Ada_Quality.Policy is
             when Complexity_Key =>
                Result.Value.Maximum_Complexity := Positive'Value (Value);
                if Result.Value.Maximum_Complexity > 10_000 then raise Constraint_Error; end if;
+            when Release_Timeout_Key =>
+               Result.Value.Release_Timeout_Seconds := Natural'Value (Value);
             when Timeout_Key =>
                Result.Value.Process_Timeout_Seconds := Positive'Value (Value);
                if Result.Value.Process_Timeout_Seconds > 3_600 then raise Constraint_Error; end if;
@@ -232,7 +239,9 @@ package body Ada_Quality.Policy is
       Result : Unbounded_String;
    begin
       for Key in Policy_Key loop
-         Append (Result, Name (Key) & " = " & Value_Image (Item, Key) & ASCII.LF);
+         if Key /= Release_Timeout_Key or else Item.Release_Timeout_Seconds > 0 then
+            Append (Result, Name (Key) & " = " & Value_Image (Item, Key) & ASCII.LF);
+         end if;
       end loop;
       return To_String (Result);
    end Render;
@@ -277,6 +286,8 @@ package body Ada_Quality.Policy is
       Hash : Interfaces.Unsigned_64 := 16#CBF29CE484222325#;
    begin
       for Key in Policy_Key loop
+         --  Keep prior identities for policies inheriting the process deadline.
+         exit when Key = Release_Timeout_Key and then Item.Release_Timeout_Seconds = 0;
          if Key /= Policy_Key'First then Append (Text, ":"); end if;
          Append
            (Text,

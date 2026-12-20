@@ -37,7 +37,7 @@ package Ada_Quality.Execution is
    function Failure_Diagnostic (Output : String; AUnit : Boolean) return String;
    --  Select a bounded excerpt for failed tool evidence.
    --  @param Output Captured tool output.
-   --  @param AUnit Prefer the first reported test failure or error.
+   --  @param AUnit Prefer the first test failure for suites, otherwise prefer a build error.
    --  @return Up to 256 captured bytes plus a marker for omitted output.
 
    function Run

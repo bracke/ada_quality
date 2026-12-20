@@ -107,7 +107,11 @@ is
       Arguments : Project_Tools.Processes.Argument_Vectors.Vector)
       return Ada_Quality.Execution.Run_Result
    is
-      Run : constant Ada_Quality.Execution.Run_Result := Run_Tool (Directory, Name, Arguments, Policy);
+      Run : constant Ada_Quality.Execution.Run_Result :=
+        (if Label = "release-checker" and then Policy.Release_Timeout_Seconds > 0 then
+            Ada_Quality.Execution.Run
+              (Directory, Name, Arguments, Policy.Release_Timeout_Seconds, Policy.Maximum_Output_Bytes)
+         else Run_Tool (Directory, Name, Arguments, Policy));
    begin
       Result.Executions.Append
         (Tool_Execution'
@@ -128,29 +132,13 @@ is
          declare
             Original_Project : constant String := Project_Tools.Files.Join
               (To_String (Execution_Root), Relative (Root, To_String (Project_GPRs (Index))));
-            Original_Name : constant String := GPR_Project_Name (Original_Project);
-            Inherited_Switches : constant String :=
-              (if GPR_Has_Compiler_Package (Original_Project)
-               then Original_Name & ".Compiler'Default_Switches (""Ada"") & "
-               else "");
             Suffix : constant String := Ada.Strings.Fixed.Trim (Positive'Image (Index), Ada.Strings.Both);
-            Wrapper_Name : constant String := "Ada_Quality_Warning_Gate_" & Suffix;
             Warning_Project : constant String := Ada_Quality.Workspaces.Scratch_Path
               (Stage, "ada_quality_warning_gate_" & Suffix & ".gpr");
             Current_Run : Ada_Quality.Execution.Run_Result;
          begin
-            if Original_Name'Length = 0 then
-               raise Constraint_Error with "cannot determine GPR project name: " & Original_Project;
-            end if;
             Project_Tools.Files.Write_Text_File
-              (Warning_Project,
-               "project " & Wrapper_Name & " extends """ & GPR_String (Original_Project) & """ is" &
-               Ada.Characters.Latin_1.LF &
-               "   package Compiler is" & Ada.Characters.Latin_1.LF &
-               "      for Default_Switches (""Ada"") use " & Inherited_Switches &
-               "(""-gnatwa"", ""-gnatwe"");" & Ada.Characters.Latin_1.LF &
-               "   end Compiler;" & Ada.Characters.Latin_1.LF &
-               "end " & Wrapper_Name & ";" & Ada.Characters.Latin_1.LF);
+              (Warning_Project, Warning_Gate_Project (Original_Project, Index));
             Current_Run := Execute
               ("compiler-warning-build-" & Suffix, To_String (Execution_Root),
                Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
@@ -259,6 +247,24 @@ is
         Ada_Quality.Workspaces.Scratch_Path (Stage, "determinism-baseline");
       Artifact_Error : Ada.Strings.Unbounded.Unbounded_String;
 
+      function Determinism_Result return Indicator_Result is
+         Completed : constant Boolean :=
+           Test_Run_1.Status = Ada_Quality.Execution.Completed and then Test_Run_1.Exit_Code = 0 and then
+           Test_Run_2.Status = Ada_Quality.Execution.Completed and then Test_Run_2.Exit_Code = 0;
+         Same_Output : constant Boolean := Completed and then
+           Normalize_Test_Output (To_String (Test_Run_1.Output)) =
+           Normalize_Test_Output (To_String (Test_Run_2.Output));
+         Same_State : constant Boolean := Test_Artifact_1 = Test_Artifact_2;
+      begin
+         return Present (Completed and then Same_Output and then Same_State, TST_04,
+           "test execution, normalized output, and artifacts are deterministic across two runs",
+           "test runs differed in execution, normalized output, or project artifacts",
+           "two AUnit runs restored from one post-build baseline, both passed=" & Completed'Image &
+           (if Completed then " normalized output matched=" & Same_Output'Image else "") &
+           " project state matched=" & Same_State'Image &
+           " first=" & To_String (Test_Artifact_1) & " second=" & To_String (Test_Artifact_2));
+      end Determinism_Result;
+
       --  Fingerprint the project state after a test run. A project whose artifacts exceed the fingerprint limits
       --  cannot show deterministic artifacts; that blocks TST-04 instead of aborting the assessment.
       function State_After_Run return Ada.Strings.Unbounded.Unbounded_String is
@@ -320,14 +326,7 @@ is
               (TST_04, "test output was truncated before determinism could be established",
                "both complete normalized outputs are required"));
       else
-         Add (Present (Test_Run_1.Status = Ada_Quality.Execution.Completed and then Test_Run_1.Exit_Code = 0 and then
-           Test_Run_2.Status = Ada_Quality.Execution.Completed and then Test_Run_2.Exit_Code = 0 and then
-           Normalize_Test_Output (To_String (Test_Run_1.Output)) =
-             Normalize_Test_Output (To_String (Test_Run_2.Output)) and then
-           Test_Artifact_1 = Test_Artifact_2, TST_04,
-           "test execution, normalized output, and artifacts are deterministic across two runs",
-           "test runs differed in execution, normalized output, or project artifacts",
-           "two AUnit runs restored from one post-build baseline with normalized output and state fingerprints"));
+         Add (Determinism_Result);
       end if;
    else
       Add (Blocked_Result (TST_01, "test subcrate unavailable", Test_Manifest));

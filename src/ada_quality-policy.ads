@@ -11,6 +11,7 @@ package Ada_Quality.Policy is
       Maximum_Source_Lines          : Positive := 1_000;
       Maximum_Complexity            : Positive := 15;
       Process_Timeout_Seconds       : Positive := 600;
+      Release_Timeout_Seconds       : Natural range 0 .. 14_400 := 0;
       Maximum_Output_Bytes          : Positive := 1_048_576;
       Require_Clean_Worktree        : Boolean := True;
    end record;
@@ -20,13 +21,14 @@ package Ada_Quality.Policy is
       Maximum_Source_Lines          : Boolean := False;
       Maximum_Complexity            : Boolean := False;
       Process_Timeout_Seconds       : Boolean := False;
+      Release_Timeout_Seconds       : Boolean := False;
       Maximum_Output_Bytes          : Boolean := False;
       Require_Clean_Worktree        : Boolean := False;
    end record;
 
    type Policy_Key is
      (Coverage_Minimum_Key, Source_Lines_Key, Complexity_Key,
-      Timeout_Key, Output_Key, Clean_Worktree_Key);
+      Timeout_Key, Output_Key, Clean_Worktree_Key, Release_Timeout_Key);
    --  Stable iteration order for every supported policy field.
 
    function Name (Key : Policy_Key) return String;
@@ -49,6 +51,7 @@ package Ada_Quality.Policy is
    --  @field Maximum_Source_Lines Maximum permitted physical lines in one source file.
    --  @field Maximum_Complexity Maximum permitted decision complexity for one subprogram.
    --  @field Process_Timeout_Seconds Maximum wall-clock duration of an external tool.
+   --  @field Release_Timeout_Seconds Full release checker deadline. Zero inherits the tool deadline.
    --  @field Maximum_Output_Bytes Maximum combined output bytes retained from one external tool.
    --  @field Require_Clean_Worktree Whether source mutation and dirty Git state fail the assessment.
 

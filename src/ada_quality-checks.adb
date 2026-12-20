@@ -997,6 +997,29 @@ package body Ada_Quality.Checks is
       return False;
    end GPR_Has_Compiler_Package;
 
+   function Warning_Gate_Project (Path : String; Index : Positive) return String is
+      Name : constant String := GPR_Project_Name (Path);
+      Wrapper : constant String := "Ada_Quality_Warning_Gate_" &
+        Ada.Strings.Fixed.Trim (Positive'Image (Index), Ada.Strings.Both);
+      Has_Compiler : constant Boolean := GPR_Has_Compiler_Package (Path);
+      Parent : constant String := (if Has_Compiler then " extends " & Name & ".Compiler" else "");
+      Previous : constant String :=
+        (if Has_Compiler then Name & ".Compiler'Trailing_Required_Switches (""Ada"") & " else "");
+   begin
+      if Name'Length = 0 then
+         raise Constraint_Error with "cannot determine GPR project name: " & Path;
+      end if;
+      --  File-specific Switches replace Default_Switches. Inherit the package so
+      --  ISA flags and configuration pragmas survive, then enforce warnings last.
+      return "project " & Wrapper & " extends """ & GPR_String (Path) & """ is" & ASCII.LF &
+        "   for Object_Dir use """ & Wrapper & "-obj"";" & ASCII.LF &
+        "   for Exec_Dir use """ & Wrapper & "-bin"";" & ASCII.LF &
+        "   package Compiler" & Parent & " is" & ASCII.LF &
+        "      for Trailing_Required_Switches (""Ada"") use " & Previous &
+        "(""-gnatwa"", ""-gnatwe"");" & ASCII.LF &
+        "   end Compiler;" & ASCII.LF & "end " & Wrapper & ";" & ASCII.LF;
+   end Warning_Gate_Project;
+
    function Assess_Subject
      (Project_Id : Natural;
       Root       : String;

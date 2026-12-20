@@ -351,25 +351,26 @@ begin
       "   for Object_Dir use ""warning-obj"";" & ASCII.LF &
       "   for Main use (""warning_fixture.adb"");" & ASCII.LF &
       "   package Compiler is" & ASCII.LF &
-      "      for Default_Switches (""Ada"") use " &
-      "(""-gnat2022"", ""-gnatwa"", ""-gnatVa"");" & ASCII.LF &
+      "      for Switches (""warning_fixture.adb"") use " &
+      "(""-gnat2022"", ""-gnatwA"", ""-gnatVa"");" & ASCII.LF &
+      "      for Trailing_Required_Switches (""Ada"") use (""-gnato"");" & ASCII.LF &
       "   end Compiler;" & ASCII.LF &
       "end Warning_Fixture;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
-     (Hostile_Root & "/warning_gate.gpr",
-      "project Warning_Gate extends ""warning_fixture.gpr"" is" & ASCII.LF &
-      "   package Compiler is" & ASCII.LF &
-      "      for Default_Switches (""Ada"") use " &
-      "Warning_Fixture.Compiler'Default_Switches (""Ada"") & " &
-      "(""-gnatwa"", ""-gnatwe"");" & ASCII.LF &
-      "   end Compiler;" & ASCII.LF &
-      "end Warning_Gate;" & ASCII.LF);
+     (Hostile_Root & "/ada_quality_warning_gate_1.gpr",
+      Ada_Quality.Checks.Warning_Gate_Project
+        (Ada.Directories.Full_Name (Hostile_Root & "/warning_fixture.gpr"), 1));
    declare
       function Diagnostic (Text : String; Suite : Boolean := True) return String
         renames Ada_Quality.Execution.Failure_Diagnostic;
+      Failure : constant String := "engine.adb:15:26: error: invalid register";
       Noise : constant String (1 .. 300) := [others => 'x'];
       Marker : constant String := ASCII.LF & "[diagnostic truncated]";
    begin
+      Assert (Diagnostic (Noise & ASCII.LF & Failure, False) = Failure & Marker and then
+        Diagnostic (Noise & ASCII.LF & "gprbuild: failed", False) = "gprbuild: failed" & Marker and then
+        Diagnostic (Noise & Failure, False)'Length <= 256 + Marker'Length,
+        "retain bounded compiler diagnostics beyond the successful build prefix");
       Assert (Diagnostic ("short") = "short" and then
         Diagnostic (Noise & ASCII.LF & "FAIL case") = "FAIL case" & Marker and then
         Diagnostic (Noise & ASCII.LF & "ERROR case") = "ERROR case" & Marker and then
@@ -383,7 +384,7 @@ begin
           (Hostile_Root, "gprbuild",
            Project_Tools.Processes.Arguments
              ([Project_Tools.Processes.Argument ("-P"),
-               Project_Tools.Processes.Argument ("warning_gate.gpr"),
+               Project_Tools.Processes.Argument ("ada_quality_warning_gate_1.gpr"),
                Project_Tools.Processes.Argument ("-j4"),
                Project_Tools.Processes.Argument ("-f"),
                Project_Tools.Processes.Argument ("-p"),
@@ -394,10 +395,36 @@ begin
    begin
       Assert (Warning_Build.Status = Ada_Quality.Execution.Completed and then
         Warning_Build.Exit_Code /= 0 and then
+        Ada.Strings.Fixed.Index (Warning_Output, "-gnatva") > 0 and then
+        Ada.Strings.Fixed.Index (Warning_Output, "-gnato") > 0 and then
         Ada.Strings.Fixed.Index (Warning_Output, "ada.text_io") > 0 and then
         Ada.Strings.Fixed.Index (Warning_Output, "not referenced") > 0,
         "BLD-03 wrapper rejects the target warning while extending inherited switches" &
         ASCII.LF & To_String (Warning_Build.Output));
+   end;
+   --  The stage can contain a project directory with the same name as
+   --  the executable. The warning build must leave that directory intact.
+   Ada.Directories.Create_Directory (Hostile_Root & "/warning_fixture");
+   Project_Tools.Files.Write_Text_File
+     (Hostile_Root & "/warning_fixture.adb",
+      "procedure Warning_Fixture is" & ASCII.LF &
+      "begin" & ASCII.LF & "   null;" & ASCII.LF &
+      "end Warning_Fixture;" & ASCII.LF);
+   declare
+      use type Ada.Directories.File_Kind;
+      Build : constant Ada_Quality.Execution.Run_Result :=
+        Ada_Quality.Execution.Run
+          (Hostile_Root, "gprbuild",
+           Project_Tools.Processes.Arguments
+             ([Project_Tools.Processes.Argument ("-P"),
+               Project_Tools.Processes.Argument ("ada_quality_warning_gate_1.gpr"),
+               Project_Tools.Processes.Argument ("-p")]),
+           Timeout_Seconds => 20, Maximum_Bytes => 4_096);
+   begin
+      Assert (Build.Status = Ada_Quality.Execution.Completed and then Build.Exit_Code = 0 and then
+        Ada.Directories.Exists (Hostile_Root & "/Ada_Quality_Warning_Gate_1-bin/warning_fixture") and then
+        Ada.Directories.Kind (Hostile_Root & "/warning_fixture") = Ada.Directories.Directory,
+        "warning build isolates executable from project directory" & ASCII.LF & To_String (Build.Output));
    end;
    Project_Tools.Files.Delete_Tree (Hostile_Root);
 end;

@@ -3,6 +3,7 @@
 | Resource | Limit | Enforcement |
 |---|---:|---|
 | External process time | policy, maximum 3,600 seconds | monotonic GNAT Expect deadline plus process-group TERM-to-KILL escalation |
+| Full release checker | optional `release_timeout_seconds` up to 14,400 seconds | zero or absent inherits the process timeout. Only REL-01 execution uses the override. |
 | Captured stdout + stderr | policy, maximum 16 MiB | streaming filter; excess discarded and marked truncated |
 | Complete-output byte count | signed 64-bit maximum | streaming accounting independent of retained output |
 | Internal process buffer | 4 KiB | GNAT Expect `Buffer_Size` |
