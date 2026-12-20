@@ -1,3 +1,4 @@
+with Ada_Quality.Release_Checkers;
 with Ada.Streams.Stream_IO;
 separate (Ada_Quality_Test_Suite)
 --  AQ-WAIVER: SRC-03 target=run_source_analysis_test owner=aq expires=2027-11-21 justification=fixture-matrix
@@ -289,7 +290,18 @@ begin
      (Root & "/src/proved.ads",
       "pragma SPARK_Mode (On);" & ASCII.LF & "package Proved is end Proved;" & ASCII.LF);
    Project_Tools.Files.Write_Text_File
-     (Root & "/spark_example.gpr", "project Spark_Example is end Spark_Example;" & ASCII.LF);
+     (Root & "/spark_example.gpr",
+      "--  tests/bin/check_all invokes the proof project" & ASCII.LF &
+      "project Spark_Example is end Spark_Example; -- ""check_all.adb""" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Root & "/tests/release.gpr",
+      "project Release is" & ASCII.LF &
+      "   package Builder is" & ASCII.LF &
+      "      for Executable (""summary_check_all.adb"") use ""check_all"";" & ASCII.LF &
+      "   end Builder;" & ASCII.LF & "end Release;" & ASCII.LF);
+   Assert (To_String (Ada_Quality.Release_Checkers.Discover (Root).Executable) = Root & "/tests/bin/check_all",
+           "comments in a proof project cannot shadow a test subcrate checker");
+   Ada.Directories.Delete_File (Root & "/tests/release.gpr");
    Ada.Directories.Create_Path (Root & "/tools/src");
    Project_Tools.Files.Write_Text_File
      (Root & "/alire.toml", "name = ""spark_example""" & ASCII.LF &

@@ -1,6 +1,7 @@
 with Ada.Characters.Handling;
 with Ada.Directories;
 with Ada.Strings.Fixed;
+with Project_Tools.Ada_Source.Tokens;
 with Project_Tools.Files;
 with Ada_Quality.Bounded_Files;
 with Ada_Quality.Project_Inventory;
@@ -20,9 +21,12 @@ package body Ada_Quality.Release_Checkers is
             declare
                Data : constant String := Ada_Quality.Bounded_Files.Read
                  (To_String (Project_File), Ada_Quality.Resource_Limits.Maximum_File_Bytes);
+               Code : constant String := Ada.Characters.Handling.To_Lower
+                 (Project_Tools.Ada_Source.Tokens.Without_Comments (Data));
             begin
-               if Ada.Strings.Fixed.Index
-                 (Ada.Characters.Handling.To_Lower (Data), "check_all") > 0
+               --  A proof project may mention tests/bin/check_all in a comment.
+               if Ada.Strings.Fixed.Index (Code, """check_all.adb""") > 0 or else
+                 Ada.Strings.Fixed.Index (Code, """check_all""") > 0
                then
                   return To_String (Project_File);
                end if;
