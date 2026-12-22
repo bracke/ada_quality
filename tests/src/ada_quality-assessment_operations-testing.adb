@@ -409,6 +409,17 @@ package body Ada_Quality.Assessment_Operations.Testing is
       end;
    end Check_Lease_Journal;
 
+   procedure Check_Failure_Reason is
+      function Reason (Name, Message : String) return String
+        renames Ada_Quality.Operation_Journal.Failure_Reason;
+      Long : constant String := Reason ("USE_ERROR", [1 .. 600 => 'x']);
+   begin
+      Assert (Long'Length = 512 and then Long (1 .. 11) = "USE_ERROR: ", "bounded journal failure reason");
+      Assert (Reason ("PROGRAM_ERROR", "") = "PROGRAM_ERROR", "keep exception without message");
+      Assert (Reason ("NAME_ERROR", "a" & ASCII.LF & "b" & Character'Val (255)) = "NAME_ERROR: a b ",
+              "journal failure reason must contain only printable ASCII");
+   end Check_Failure_Reason;
+
    procedure Check_Request_Persistence is
    begin
       Check_Round_Trips;
@@ -417,5 +428,6 @@ package body Ada_Quality.Assessment_Operations.Testing is
       Check_Absent_Identities;
       Check_Journal_Bindings;
       Check_Lease_Journal;
+      Check_Failure_Reason;
    end Check_Request_Persistence;
 end Ada_Quality.Assessment_Operations.Testing;

@@ -11,6 +11,12 @@ private package Ada_Quality.Operation_Journal is
    --  Canonical persistent entity envelope.
    Invalid_Journal : exception;
    --  A journal event, head, transition or evidence stream violates the supported contract.
+   function Failure_Reason (Name, Message : String) return String;
+   --  Format an exception as a printable operation event reason, limited to 512 bytes.
+   --  @param Name Exception name.
+   --  @param Message Exception message, possibly multiline.
+   --  @return A single line accepted by the journal, with the exception name first.
+
    Maximum_Lease_Milliseconds : constant O.Lease_Instant := 3_600_000;
    --  Maximum admitted lease duration.
    type Event_Digest is private;

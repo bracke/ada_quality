@@ -1,4 +1,6 @@
 with Ada.Characters.Handling;
+with Ada.Directories;
+with Hostkit.FS;
 with Ada.Strings.Fixed;
 with GNAT.OS_Lib;
 with Interfaces.C;
@@ -46,13 +48,49 @@ package body Ada_Quality.Temporary_Directories is
       end if;
    end Safe_Prefix;
 
+   procedure Remove_Tree (Target : String) is
+      use type Hostkit.FS.Delete_Tree_Outcome;
+      Permission_Denied : constant := 13;
+      Outcome : constant Hostkit.FS.Delete_Tree_Outcome :=
+        Hostkit.FS.Delete_Tree_No_Follow (Target);
+      Error : Integer := GNAT.OS_Lib.Errno;
+   begin
+      if Outcome = Hostkit.FS.Tree_Delete_Unsupported then
+         Project_Tools.Files.Delete_Tree (Target);
+      elsif Outcome = Hostkit.FS.Tree_Delete_Failed then
+         if Error = Permission_Denied and then
+           Ada_Quality.POSIX.Repair_Scratch
+             (Interfaces.C.To_C (Ada.Directories.Containing_Directory (Target)),
+              Interfaces.C.To_C (Ada.Directories.Simple_Name (Target))) = 0
+         then
+            if Hostkit.FS.Delete_Tree_No_Follow (Target) = Hostkit.FS.Tree_Deleted then
+               return;
+            end if;
+            Error := GNAT.OS_Lib.Errno;
+         end if;
+         raise Temporary_Directory_Error with
+           "could not remove private tree " & Target & ": " &
+           GNAT.OS_Lib.Errno_Message (Err => Error, Default => "filesystem error");
+      end if;
+   end Remove_Tree;
+
+   procedure Remove_Child (Item : Temporary_Directory; Name : String) is
+   begin
+      if Name = "." or else Ada.Strings.Fixed.Index (Name, "/") /= 0 then
+         raise Temporary_Directory_Error with "expected a direct child";
+      end if;
+      Remove_Tree (Child (Item, Name));
+   end Remove_Child;
+
    procedure Cleanup (Item : in out Temporary_Directory) is
    begin
+      Item.Cleanup_Failed := True;
       if Item.Active and then Project_Tools.Files.Exists (To_String (Item.Directory)) then
-         Project_Tools.Files.Delete_Tree (To_String (Item.Directory));
+         Remove_Tree (To_String (Item.Directory));
       end if;
       Item.Directory := Null_Unbounded_String;
       Item.Active := False;
+      Item.Cleanup_Failed := False;
    end Cleanup;
 
    procedure Create (Item : in out Temporary_Directory; Prefix : String) is
@@ -119,6 +157,10 @@ package body Ada_Quality.Temporary_Directories is
 
    overriding procedure Finalize (Item : in out Temporary_Directory) is
    begin
-      Cleanup (Item);
+      --  A second exception during unwinding would hide the explicit
+      --  cleanup error behind Program_Error. Explicit retries remain valid.
+      if not Item.Cleanup_Failed then
+         Cleanup (Item);
+      end if;
    end Finalize;
 end Ada_Quality.Temporary_Directories;

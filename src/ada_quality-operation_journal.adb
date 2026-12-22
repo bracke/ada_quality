@@ -6,6 +6,7 @@ with Ada_Quality.Operation_Records;
 
 package body Ada_Quality.Operation_Journal is
    use Ada.Strings.Unbounded;
+   Maximum_Reason_Length : constant := 512;
    use type Ada.Streams.Stream_Element_Offset;
    use type Interfaces.Unsigned_64;
    use type O.Operation_State;
@@ -141,13 +142,34 @@ package body Ada_Quality.Operation_Journal is
       end if;
    end Check_Head;
 
+   function Failure_Reason (Name, Message : String) return String is
+      Buffer : String (1 .. Maximum_Reason_Length);
+      Last : Natural := 0;
+
+      procedure Append (Text : String) is
+      begin
+         for C of Text loop
+            exit when Last = Buffer'Last;
+            Last := Last + 1;
+            Buffer (Last) := (if C in ' ' .. '~' then C else ' ');
+         end loop;
+      end Append;
+   begin
+      Append (Name);
+      if Message /= "" then
+         Append (": ");
+         Append (Message);
+      end if;
+      return Buffer (1 .. Last);
+   end Failure_Reason;
+
    procedure Check_Event_Identity
      (Previous : Head; Event_Id : Positive; Worker : O.Worker_Id; At_Time : O.Lease_Instant; Reason : String) is
    begin
       Require (Event_Id > Previous.Last_Event and then At_Time > 0 and then At_Time >= Previous.At_Time,
                "operation event identity or clock regressed");
       Require (O.Is_Present (Worker), "operation event has no worker identity");
-      Require (Reason'Length <= 512 and then (for all Byte of Reason => Byte in ' ' .. '~'),
+      Require (Reason'Length <= Maximum_Reason_Length and then (for all Byte of Reason => Byte in ' ' .. '~'),
                "invalid operation event reason");
    end Check_Event_Identity;
 

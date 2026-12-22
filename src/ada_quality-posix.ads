@@ -11,6 +11,10 @@ package Ada_Quality.POSIX is
    subtype Directory_Handle is System.Address;
    Null_Directory : constant Directory_Handle := System.Null_Address;
 
+   function Repair_Scratch (Parent, Name : Interfaces.C.char_array) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "ada_quality_repair_scratch";
+   --  Recover owner access to read-only test output directories beneath a private scratch root.
+
    function Open_Read_Nofollow
      (Path : Interfaces.C.char_array) return File_Descriptor
    with Import, Convention => C, External_Name => "ada_quality_open_read_nofollow";

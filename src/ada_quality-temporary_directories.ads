@@ -30,6 +30,11 @@ package Ada_Quality.Temporary_Directories is
    --  @param Name Nonempty relative path without parent components.
    --  @return Joined child path.
 
+   procedure Remove_Child (Item : Temporary_Directory; Name : String);
+   --  Delete a direct child of an active private directory without following links.
+   --  @param Item Temporary directory owner.
+   --  @param Name Single child name.
+
    function Is_Active (Item : Temporary_Directory) return Boolean;
    --  Test whether a directory is currently allocated.
    --  @param Item Directory owner to inspect.
@@ -39,6 +44,7 @@ private
    type Temporary_Directory is new Ada.Finalization.Limited_Controlled with record
       Directory : Ada.Strings.Unbounded.Unbounded_String;
       Active    : Boolean := False;
+      Cleanup_Failed : Boolean := False;
    end record;
 
    overriding procedure Finalize (Item : in out Temporary_Directory);

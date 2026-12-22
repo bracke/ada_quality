@@ -1,4 +1,9 @@
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#ifdef __linux__
+#include <linux/openat2.h>
+#include <sys/syscall.h>
+#endif
 
 #include <dirent.h>
 #include <errno.h>
@@ -9,6 +14,91 @@
 #include <sys/stat.h>
 #include <sys/file.h>
 #include <unistd.h>
+
+#if defined(__linux__) && defined(SYS_openat2)
+/* A test can leave its private output directories read-only. Only repair
+   owned directories held by descriptor, never files, links or submounts. */
+static int repair_directory(int parent, const char *name, unsigned depth)
+{
+    struct open_how how = {
+        .flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC,
+        .resolve = RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH | RESOLVE_NO_XDEV
+    };
+    if (depth > 128) {
+        errno = ELOOP;
+        return -1;
+    }
+    int fd = syscall(SYS_openat2, parent, name, &how, sizeof how);
+#if defined(SYS_fchmodat2) && defined(AT_EMPTY_PATH)
+    /* O_PATH also works on mode-000 directories. Change only the held
+       directory, then open "." relative to it to avoid a second lookup. */
+    if (fd < 0 && errno == EACCES) {
+        how.flags = O_PATH | O_DIRECTORY | O_CLOEXEC;
+        int held = syscall(SYS_openat2, parent, name, &how, sizeof how);
+        if (held < 0)
+            return -1;
+        struct stat owned;
+        if (fstat(held, &owned) == 0 && owned.st_uid == geteuid() &&
+            syscall(SYS_fchmodat2, held, "", S_IRWXU, AT_EMPTY_PATH) == 0)
+            fd = openat(held, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        close(held);
+    }
+#endif
+    if (fd < 0)
+        return -1;
+    struct stat st;
+    if (fstat(fd, &st) < 0 || st.st_uid != geteuid() ||
+        ((st.st_mode & S_IRWXU) != S_IRWXU && fchmod(fd, S_IRWXU) < 0)) {
+        close(fd);
+        return -1;
+    }
+    DIR *dir = fdopendir(fd);
+    if (!dir) {
+        close(fd);
+        return -1;
+    }
+    int result = -1;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) {
+            if (!errno)
+                result = 0;
+            break;
+        }
+        const char *child = entry->d_name;
+        if (!strcmp(child, ".") || !strcmp(child, ".."))
+            continue;
+        if (fstatat(fd, child, &st, AT_SYMLINK_NOFOLLOW) < 0)
+            break;
+        if (S_ISDIR(st.st_mode) && repair_directory(fd, child, depth + 1) < 0)
+            break;
+    }
+    return closedir(dir) == 0 ? result : -1;
+}
+#endif
+
+int ada_quality_repair_scratch(const char *parent, const char *name)
+{
+#if defined(__linux__) && defined(SYS_openat2)
+    if (!*name || strchr(name, '/') || !strcmp(name, ".") || !strcmp(name, ".."))
+        return -1;
+    struct open_how how = {
+        .flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC,
+        .resolve = RESOLVE_NO_SYMLINKS
+    };
+    int fd = syscall(SYS_openat2, AT_FDCWD, parent, &how, sizeof how);
+    if (fd < 0)
+        return -1;
+    int result = repair_directory(fd, name, 0);
+    close(fd);
+    return result;
+#else
+    (void)parent;
+    (void)name;
+    return -1;
+#endif
+}
 
 int ada_quality_restore_sigpipe_default(void)
 {

@@ -675,6 +675,11 @@ package body Ada_Quality.Workspaces is
       end;
    end Source_Closure;
 
+   procedure Remove_Test_Tree (Item : Workspace) is
+   begin
+      Ada_Quality.Temporary_Directories.Remove_Child (Item.Scratch, Ada.Directories.Simple_Name (Path (Item)));
+   end Remove_Test_Tree;
+
    procedure Cleanup (Item : in out Workspace) is
    begin
       Ada_Quality.Temporary_Directories.Cleanup (Item.Scratch);

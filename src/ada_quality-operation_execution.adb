@@ -1,4 +1,6 @@
+with Ada.Exceptions;
 with Ada.Strings.Unbounded;
+with Ada_Quality.Operation_Journal;
 with Ada_Quality.Checks;
 with Ada_Quality.Operation_Inputs;
 with Ada_Quality.Storage.Registry;
@@ -159,11 +161,15 @@ package body Ada_Quality.Operation_Execution is
             if not Still_Bound then
                return S.Fail (Item, Request.Operation, Worker, Current.Fence, "execution bindings drifted during work");
             end if;
+            --  Publication writes and verifies the entire evidence set in
+            --  one transaction. The heartbeat cannot renew inside that
+            --  transaction. Reserve time while the original fence is live.
+            Current := S.Renew (Item, Request.Operation, Worker, Owned_Fence, Seconds => 600);
             return S.Publish (Item, Request.Operation, Worker, Current.Fence, Result);
          end;
       exception
          when S.Lease_Lost => Stop_Heartbeat; raise;
-         when others =>  --  AQ: audited exception boundary
+         when Error : others =>  --  AQ: audited exception boundary
             Stop_Heartbeat;
             if Control.Lost then raise S.Lease_Lost with "assessment heartbeat lost ownership"; end if;
             declare
@@ -171,7 +177,10 @@ package body Ada_Quality.Operation_Execution is
             begin
                if Persisted.Found and then O.Is_Terminal (Persisted.State) then return Persisted; end if;
             end;
-            return S.Fail (Item, Request.Operation, Worker, Current.Fence, "assessment execution raised an exception");
+            return S.Fail
+              (Item, Request.Operation, Worker, Current.Fence,
+               Operation_Journal.Failure_Reason
+                 (Ada.Exceptions.Exception_Name (Error), Ada.Exceptions.Exception_Message (Error)));
       end Assess_Owned;
    begin
       if O.Is_Terminal (Current.State) then return Current; end if;

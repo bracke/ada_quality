@@ -271,6 +271,11 @@ is
       begin
          return To_Unbounded_String (Project_State_Fingerprint (To_String (Execution_Root)));
       exception
+         when Error : Ada.Directories.Use_Error =>
+            --  Unreadable test artifacts cannot establish determinism.
+            Artifact_Error := To_Unbounded_String
+              ("project artifacts inaccessible: " & Ada.Exceptions.Exception_Message (Error));
+            return Null_Unbounded_String;
          when Error : Constraint_Error =>
             declare
                Message : constant String := Ada.Exceptions.Exception_Message (Error);
@@ -304,8 +309,11 @@ is
          Test_Run_1 := Execute
            ("aunit-first", Test_Directory, Test_Binary, Project_Tools.Processes.No_Arguments);
          Test_Artifact_1 := State_After_Run;
-         Project_Tools.Files.Delete_Tree (To_String (Execution_Root));
+         Ada_Quality.Workspaces.Remove_Test_Tree (Stage);
          Copy_State_Tree (Baseline_Directory, To_String (Execution_Root));
+         --  The restored tree is independent. Release the snapshot before the
+         --  second test run, documentation and release builds need the space.
+         Project_Tools.Files.Delete_Tree (Baseline_Directory);
          Test_Run_2 := Execute
            ("aunit-second", Test_Directory, Test_Binary, Project_Tools.Processes.No_Arguments);
          Test_Artifact_2 := State_After_Run;

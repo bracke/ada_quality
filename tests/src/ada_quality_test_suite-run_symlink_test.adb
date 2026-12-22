@@ -1,3 +1,5 @@
+with Hostkit.FS;
+with Hostkit.Metadata;
 separate (Ada_Quality_Test_Suite)
 --  AQ-WAIVER: SRC-03 target=run_symlink_test owner=core expires=2027-11-21 justification=one-component-fixture-matrix
 procedure Run_Symlink_Test is
@@ -19,6 +21,33 @@ declare
    Deep_Root  : constant String := Fixture_Root & "/deep_tree_test";
    Deep_Path  : Ada.Strings.Unbounded.Unbounded_String := To_Unbounded_String (Deep_Root);
 begin
+   if Ada.Directories.Exists ("/proc/self") then
+      declare
+         package Temp renames Ada_Quality.Temporary_Directories;
+         Owner, External : Temp.Temporary_Directory;
+      begin
+         Temp.Create (Owner, "cleanup");
+         Temp.Create (External, "untouched");
+         declare
+            Locked : constant String := Temp.Child (Owner, "project/locked");
+            Target : constant String := Temp.Path (External);
+         begin
+            Ada.Directories.Create_Path (Locked);
+            Project_Tools.Files.Write_Text_File (Locked & "/file", "test");
+            Project_Tools.Files.Write_Text_File (Target & "/keep", "external");
+            Assert (Hostkit.FS.Create_Link (Target, Locked & "/link"), "link outside scratch");
+            Assert (Hostkit.Metadata.Set_Permissions (Target, 8#555#), "protect target");
+            Assert (Hostkit.Metadata.Set_Permissions (Locked, 8#555#), "protect output");
+            Temp.Remove_Child (Owner, "project");
+            Assert (not Ada.Directories.Exists (Temp.Child (Owner, "project")),
+                    "remove locked test output before second run");
+            Assert (Ada.Directories.Exists (Target & "/keep") and then
+                    not Hostkit.FS.Is_Owner_Writable (Target), "preserve link target and mode");
+            Temp.Cleanup (External);
+            Assert (not Ada.Directories.Exists (Target), "remove read-only scratch root");
+         end;
+      end;
+   end if;
    declare
       type Concurrent_Paths is array (Positive range 1 .. 2) of
         Ada.Strings.Unbounded.Unbounded_String;

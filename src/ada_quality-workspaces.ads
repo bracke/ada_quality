@@ -25,6 +25,10 @@ package Ada_Quality.Workspaces is
    --  @param Value Validated native source subject.
    --  @param Identity Invocation identity used only as a name prefix.
 
+   procedure Remove_Test_Tree (Item : Workspace);
+   --  Discard test outputs before restoring the independent baseline.
+   --  @param Item Active workspace containing the staged project.
+
    procedure Cleanup (Item : in out Workspace);
    --  Remove the private staged tree.
    --  @param Item Workspace to clean; inactive values are accepted.
