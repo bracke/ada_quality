@@ -5,6 +5,7 @@ with Ada_Quality.Checks;
 with Ada_Quality.Operation_Inputs;
 with Ada_Quality.Storage.Registry;
 with Ada_Quality.Types;
+with Ada_Quality.Workspaces;
 
 package body Ada_Quality.Operation_Execution is
    use Ada.Strings.Unbounded;
@@ -132,13 +133,22 @@ package body Ada_Quality.Operation_Execution is
             if not Stopped then Heartbeat.Stop; Stopped := True; end if;
          end Stop_Heartbeat;
 
+         --  Keep a pristine reference through publication. Assess_Subject
+         --  builds in its own disposable copy, where tools may rewrite locks.
+         Reference : Workspaces.Workspace;
+
          function Bindings_Match return Boolean is
             Registered : constant Storage.Project_Info := Storage.Registry.Project (Item, Positive (Request.Project));
          begin
             return Registered.Enabled and then not Registered.Removed and then Registered.Path = Request.Project_Path
-              and then Operation_Inputs.Match (Request, Value, Source);
+              and then (if Request.Scope = O.Registered_Source
+                        then Operation_Inputs.Snapshot_Matches (Request, Value, Reference)
+                        else Operation_Inputs.Match (Request, Value, Source));
          end Bindings_Match;
       begin
+         if Request.Scope = O.Registered_Source then
+            Workspaces.Prepare (Reference, To_String (Request.Project_Path), "reference");
+         end if;
          if not Bindings_Match then
             Stop_Heartbeat;
             return S.Fail (Item, Request.Operation, Worker, Current.Fence, "immutable execution bindings changed");
@@ -150,9 +160,8 @@ package body Ada_Quality.Operation_Execution is
             Result : Types.Assessment :=
               (if Request.Scope = O.Candidate_Source then Checks.Assess_Candidate
                  (Natural (Request.Project), Source, Value)
-               else Checks.Assess
-                 (Natural (Request.Project), To_String (Request.Project_Path), Value,
-                  Coverage_Evidence_Enabled => True));
+               else Checks.Assess_Snapshot
+                 (Natural (Request.Project), Workspaces.Path (Reference), To_String (Request.Project_Path), Value));
             Still_Bound : constant Boolean := Bindings_Match;
          begin
             Result.Id := Current.Run_Id;

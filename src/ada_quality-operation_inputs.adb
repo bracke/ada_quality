@@ -8,7 +8,7 @@ with Ada_Quality.Checks;
 with Ada_Quality.Resource_Limits;
 with Ada_Quality.Tools;
 with Ada_Quality.Types;
-with Ada_Quality.Workspaces;
+
 with CryptoLib.Hashes;
 with Interfaces;
 with Project_Tools.Files;
@@ -86,13 +86,27 @@ package body Ada_Quality.Operation_Inputs is
          raise;
    end Tool_Digest;
 
-   function Dependencies
-     (Root : String; Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate) return String
+   function Dependency_Digest
+     (Root : String; Candidate : Candidate_Sources.View; Registered : String) return String
    is
       Hash : CryptoLib.Hashes.SHA256_Context;
       Roots : constant Project_Tools.Files.Path_List := Workspaces.Source_Closure (Root, Candidate);
       Bytes_Read : Natural := 0;
       Has_Candidate : constant Boolean := Candidate_Sources.Identity (Candidate)'Length > 0;
+
+      function Bound_Path (Path : String) return String is
+         Parent : constant String := Ada.Directories.Containing_Directory (Root);
+      begin
+         if Registered = "" then return Path; end if;
+         --  Traversal preserves the relative layout of every local pin. Only
+         --  replace the private parent, never resolve a pin back into live files.
+         if Path'Length <= Parent'Length
+           or else Path (Path'First .. Path'First + Parent'Length) /= Parent & "/"
+         then
+            raise O.Invalid_Request with "dependency outside assessment snapshot";
+         end if;
+         return Ada.Directories.Containing_Directory (Registered) & Path (Path'First + Parent'Length .. Path'Last);
+      end Bound_Path;
 
       function Source_Path (Path : String) return String is
       begin
@@ -130,7 +144,7 @@ package body Ada_Quality.Operation_Inputs is
             if Checks.Dependency_Consistency (Manifest, Lock) /= Checks.Dependency_Consistent then
                raise O.Invalid_Request with "dependency lock evidence is missing or inconsistent";
             end if;
-            Frame (Hash, Path);
+            Frame (Hash, Bound_Path (Path));
             Frame (Hash, Manifest);
             Frame (Hash, Lock);
             Frame (Hash, Checks.Source_Fingerprint (Subject));
@@ -141,7 +155,11 @@ package body Ada_Quality.Operation_Inputs is
       when O.Invalid_Request => raise;
       when others =>  --  AQ: audited exception boundary
          raise O.Invalid_Request with "required dependency evidence is unavailable";
-   end Dependencies;
+   end Dependency_Digest;
+
+   function Dependencies
+     (Root : String; Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate) return String
+   is (Dependency_Digest (Root, Candidate, ""));
 
    function Profile (Value : Policy.Quality_Policy) return String is
       Hash : CryptoLib.Hashes.SHA256_Context;
@@ -195,6 +213,21 @@ package body Ada_Quality.Operation_Inputs is
       Frame (Hash, Candidate_Sources.Producer_Fingerprint (Source));
       return Finish (Hash);
    end Candidate_Profile;
+
+   function Snapshot_Matches
+     (Request : Assessment_Operations.Assessment_Request; Value : Policy.Quality_Policy;
+      Snapshot : Workspaces.Workspace) return Boolean
+   is
+      Root : constant String := Workspaces.Path (Snapshot);
+   begin
+      return Request.Scope = O.Registered_Source
+        and then Request.Source_Fingerprint = Checks.Source_Fingerprint (Root)
+        and then Request.Policy_Fingerprint = Policy.Fingerprint (Value)
+        and then Request.Toolchain_Fingerprint = Checks.Current_Toolchain_Fingerprint (Root)
+        and then Request.Dependency_Fingerprint =
+          Dependency_Digest (Root, Candidate_Sources.No_Candidate, To_String (Request.Project_Path))
+        and then Request.Profile_Fingerprint = Profile (Value);
+   end Snapshot_Matches;
 
    function Match
      (Request : O.Assessment_Request; Value : Policy.Quality_Policy;

@@ -36,6 +36,17 @@ Keep request/output files outside the assessed source tree, or in its excluded p
 new ordinary file inside the source tree after request binding changes the source identity and correctly invalidates
 the request. `--profile NAME` selects the same effective policy overlay supported by legacy checks.
 
+For a registered assessment, the worker copies the project, local pins, lockfiles and supported coverage
+evidence into a private reference tree. It checks the captured source and dependency fingerprints against the
+request before measurement and again before publication. The digest uses registered paths so a random scratch
+directory cannot change the identity. Tools build and test in a separate disposable copy of that tree. Git
+cleanliness, when required, still refers to the registered checkout. Both trees are cleaned up on return.
+
+A live edit after capture does not invalidate the measured snapshot. A completed receipt describes the inputs
+in its request, and says nothing about later edits. Consumers needing current results must compare the request
+with current inputs. Recovery that needs to capture the tree again still requires matching inputs. Candidate
+assessments retain their separate ownership and currency checks.
+
 `start` validates the complete immutable request before opening the database or allocating work. Exact replay returns
 the original terminal operation/run; conflicting contents are rejected. `recover` reads the original request from
 authoritative persistence, refuses live ownership, and reconciles expired/interrupted work under a fresh fence.

@@ -38,6 +38,35 @@ procedure Run_Operation_Execution_Test is
               "terminal failure replay acquired or executed again");
    end Check_Changed_Source;
 
+   procedure Check_Dependency_Snapshot is
+      package W renames Ada_Quality.Workspaces;
+      package Inputs renames Ada_Quality.Operation_Inputs;
+      Reference : W.Workspace;
+      Library : constant String := T.Child (Temp, "fixture_lib");
+      Manifest : constant String := Ada_Quality.Bounded_Files.Read
+        (To_String (Root) & "/alire.toml", Ada_Quality.Resource_Limits.Maximum_File_Bytes);
+   begin
+      Ada.Directories.Create_Path (Library & "/alire");
+      Project_Tools.Files.Write_Raw_File
+        (Library & "/alire.toml", "name = ""fixture_lib""" & LF & "version = ""0.1.0""" & LF
+         & "description = ""Snapshot dependency fixture""" & LF & "licenses = ""MIT""" & LF);
+      Project_Tools.Files.Write_Raw_File
+        (Library & "/alire/alire.lock", "[solution.context]" & LF & "solved = true" & LF);
+      Write ("alire.toml", Manifest & "[[pins]]" & LF & "fixture_lib = { path = ""../fixture_lib"" }" & LF);
+      Assert (O.Parse_Operation_Id ("execution:snapshot", Caller), "snapshot caller identity");
+      Request := E.Bind_Request (Store, Caller, Project, Value, "snapshot");
+      W.Prepare (Reference, To_String (Root), "test-reference");
+      Assert (Inputs.Snapshot_Matches (Request, Value, Reference), "snapshot lost registered pin identity");
+      Project_Tools.Files.Write_Raw_File (Library & "/README.md", "live change" & LF);
+      Assert (not Inputs.Match (Request, Value), "live dependency edit was invisible");
+      Assert (Inputs.Snapshot_Matches (Request, Value, Reference), "live edit invalidated a captured pin");
+      Project_Tools.Files.Write_Raw_File
+        (Ada.Directories.Containing_Directory (W.Path (Reference)) & "/fixture_lib/README.md", "tampered" & LF);
+      Assert (not Inputs.Snapshot_Matches (Request, Value, Reference), "modified snapshot accepted");
+      W.Cleanup (Reference);
+      Write ("alire.toml", Manifest);
+   end Check_Dependency_Snapshot;
+
    procedure Check_Existing_Engine is
       Run : Natural;
    begin
@@ -90,6 +119,8 @@ procedure Run_Operation_Execution_Test is
             First := Read;
             delay 11.0;
             Later := Read;
+            --  Publication must still describe the tree captured before the child started.
+            Write ("README.md", "live edit during assessment" & LF);
             Observation.Record_Result
               (First.State = O.Running and then Later.State = O.Running and then First.Fence = 1
                and then Later.Fence = 1 and then Later.Lease_Expires_At > First.Lease_Expires_At);
@@ -185,6 +216,7 @@ begin
    Assert (O.Parse_Worker_Id ("execution-worker", Worker), "execution worker identity");
    Check_Changed_Source;
    Check_Input_Bindings;
+   Check_Dependency_Snapshot;
    Check_Existing_Engine;
    Ada_Quality.Storage.Close (Store);
 end Run_Operation_Execution_Test;

@@ -1033,6 +1033,11 @@ package body Ada_Quality.Checks is
       Coverage_Evidence_Enabled : Boolean := True) return Assessment
    is (Assess_Subject (Project_Id, Root, Policy, Coverage_Evidence_Enabled, Root, Candidate_Sources.No_Candidate));
 
+   function Assess_Snapshot
+     (Project_Id : Natural; Root, Registered : String; Policy : Ada_Quality.Policy.Quality_Policy)
+      return Ada_Quality.Types.Assessment
+   is (Assess_Subject (Project_Id, Root, Policy, True, Registered, Candidate_Sources.No_Candidate));
+
    function Assess_Candidate
      (Project_Id : Natural; Source : Candidate_Sources.View;
       Policy : Ada_Quality.Policy.Quality_Policy) return Assessment
