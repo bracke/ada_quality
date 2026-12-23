@@ -18,6 +18,12 @@ package Ada_Quality.Workspaces is
    --  @param Source Project root to stage.
    --  @param Identity Human-readable invocation identity used only as a name prefix.
 
+   procedure Prepare_Build (Item : in out Workspace; Reference : Workspace; Identity : String);
+   --  Build from a private registered snapshot. Share regular dependency files only between
+   --  the two private trees, keeping lock files and the assessed project independent.
+   --  @param Item Disposable build workspace.
+   --  @param Reference Verified private input tree retained for final validation.
+   --  @param Identity Invocation label.
    procedure Prepare_Candidate
      (Item : in out Workspace; Value : Candidate_Sources.View; Identity : String);
    --  Stage immutable candidate files with local pins resolved in their registered project context.

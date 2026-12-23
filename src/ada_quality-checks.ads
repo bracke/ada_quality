@@ -1,6 +1,7 @@
 with Ada_Quality.Policy;
 with Ada_Quality.Execution;
 with Ada_Quality.Types;
+with Ada_Quality.Workspaces;
 with Ada_Quality.Candidate_Sources;
 with Project_Tools.Files;
 with Ada.Containers.Vectors;
@@ -91,11 +92,12 @@ package Ada_Quality.Checks is
    --  @return Complete in-memory assessment ready for atomic publication.
 
    function Assess_Snapshot
-     (Project_Id : Natural; Root, Registered : String; Policy : Ada_Quality.Policy.Quality_Policy)
+     (Project_Id : Natural; Reference : aliased Workspaces.Workspace; Registered : String;
+      Policy : Ada_Quality.Policy.Quality_Policy)
       return Ada_Quality.Types.Assessment;
    --  Measure a verified reference tree, keeping Git checks and project identity at the registered path.
    --  @param Project_Id Persistent project identity.
-   --  @param Root Private snapshot containing the solved dependency closure.
+   --  @param Reference Private snapshot containing the solved dependency closure.
    --  @param Registered Original project path.
    --  @param Policy Validated assessment policy.
    --  @return Assessment of the captured source and dependencies.

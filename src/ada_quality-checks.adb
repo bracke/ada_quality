@@ -23,7 +23,7 @@ with Ada_Quality.Project_Inventory;
 with Ada_Quality.Resource_Limits;
 with Ada_Quality.Source_Safety;
 with Ada_Quality.Tools;
-with Ada_Quality.Workspaces;
+
 
 --  AQ-WAIVER: SRC-03 target=find_review_waiver owner=aq expires=2027-11-21 justification=structured-waiver-parser
 package body Ada_Quality.Checks is
@@ -1026,7 +1026,8 @@ package body Ada_Quality.Checks is
       Policy     : Ada_Quality.Policy.Quality_Policy;
       Coverage_Evidence_Enabled : Boolean;
       Context : String;
-      Candidate : Candidate_Sources.View) return Assessment is separate;
+      Candidate : Candidate_Sources.View;
+      Reference : access constant Workspaces.Workspace := null) return Assessment is separate;
 
    function Assess
      (Project_Id : Natural; Root : String; Policy : Ada_Quality.Policy.Quality_Policy;
@@ -1034,9 +1035,11 @@ package body Ada_Quality.Checks is
    is (Assess_Subject (Project_Id, Root, Policy, Coverage_Evidence_Enabled, Root, Candidate_Sources.No_Candidate));
 
    function Assess_Snapshot
-     (Project_Id : Natural; Root, Registered : String; Policy : Ada_Quality.Policy.Quality_Policy)
+     (Project_Id : Natural; Reference : aliased Workspaces.Workspace; Registered : String;
+      Policy : Ada_Quality.Policy.Quality_Policy)
       return Ada_Quality.Types.Assessment
-   is (Assess_Subject (Project_Id, Root, Policy, True, Registered, Candidate_Sources.No_Candidate));
+   is (Assess_Subject (Project_Id, Workspaces.Path (Reference), Policy, True, Registered,
+                       Candidate_Sources.No_Candidate, Reference'Access));
 
    function Assess_Candidate
      (Project_Id : Natural; Source : Candidate_Sources.View;

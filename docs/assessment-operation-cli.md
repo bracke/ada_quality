@@ -39,7 +39,9 @@ the request. `--profile NAME` selects the same effective policy overlay supporte
 For a registered assessment, the worker copies the project, local pins, lockfiles and supported coverage
 evidence into a private reference tree. It checks the captured source and dependency fingerprints against the
 request before measurement and again before publication. The digest uses registered paths so a random scratch
-directory cannot change the identity. Tools build and test in a separate disposable copy of that tree. Git
+directory cannot change the identity. The build directory shares dependency files with the private reference
+using hard links where available. This saves space while keeping the checkout isolated. In-place changes to
+shared inputs fail final verification. The assessed project, lockfiles and coverage reports get separate copies. Git
 cleanliness, when required, still refers to the registered checkout. Both trees are cleaned up on return.
 
 A live edit after capture does not invalidate the measured snapshot. A completed receipt describes the inputs

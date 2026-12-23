@@ -2,6 +2,7 @@ with Ada.Directories;
 with Ada.Containers.Vectors;
 with Ada.Characters.Latin_1;
 with Ada.Strings.Fixed;
+with Hostkit.FS;
 with Project_Tools.Links;
 with Ada_Quality.Project_Inventory;
 with Ada_Quality.Bounded_Files;
@@ -19,7 +20,8 @@ package body Ada_Quality.Workspaces is
    procedure Traverse
      (Item : in out Workspace; Source : String; Identity : String;
       Copy_Sources : Boolean; Sources : out Path_Vectors.Vector;
-      Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate) is
+      Candidate : Candidate_Sources.View := Candidate_Sources.No_Candidate;
+      Private_Build : Boolean := False) is
       Canonical_Source : constant String := Ada.Directories.Full_Name (Source);
       Has_Candidate : constant Boolean := Candidate_Sources.Identity (Candidate)'Length > 0;
       Seen : Path_Vectors.Vector;
@@ -75,7 +77,21 @@ package body Ada_Quality.Workspaces is
          end loop;
       end Copy_Coverage_Evidence;
 
-      procedure Copy_Tree (From, Into : String; Depth : Positive) is
+      procedure Stage_File (Source_Path, Target_Path : String; Dependency : Boolean) is
+      begin
+         Account_File (Source_Path);
+         --  Never link from the checkout. Only a second traversal of an
+         --  owned workspace can take this path. Publication rehashes the
+         --  reference, so in-place mutations of shared bytes are detected.
+         if Private_Build and then Dependency
+           and then Hostkit.FS.Create_Hard_Link (Source_Path, Target_Path)
+         then
+            return;
+         end if;
+         Ada.Directories.Copy_File (Source_Path, Target_Path, Form => "mode=overwrite");
+      end Stage_File;
+
+      procedure Copy_Tree (From, Into : String; Depth : Positive; Dependency : Boolean) is
          Search      : Ada.Directories.Search_Type;
          Search_Open : Boolean := False;
          Item        : Ada.Directories.Directory_Entry_Type;
@@ -117,12 +133,11 @@ package body Ada_Quality.Workspaces is
                      end if;
                   end;
                elsif Ada.Directories.Kind (Item) = Ada.Directories.Directory then
-                  Copy_Tree (Source_Path, Target_Path, Depth + 1);
+                  Copy_Tree (Source_Path, Target_Path, Depth + 1, Dependency);
                elsif Ada.Directories.Kind (Item) = Ada.Directories.Ordinary_File and then
                  not Ada_Quality.Project_Inventory.Is_Generated_File (Canonical_Source, Source_Path)
                then
-                  Account_File (Source_Path);
-                  Ada.Directories.Copy_File (Source_Path, Target_Path, Form => "mode=overwrite");
+                  Stage_File (Source_Path, Target_Path, Dependency);
                end if;
             end;
          end loop;
@@ -585,14 +600,14 @@ package body Ada_Quality.Workspaces is
                Ada.Directories.Create_Path (Into);
                Candidate_Sources.Copy_Into (Candidate, Into);
             elsif not Project_Tools.Files.Exists (Copy_Into) then
-               Copy_Tree (Copy_From, Copy_Into, 1);
+               Copy_Tree (Copy_From, Copy_Into, 1, Pin_Depth > 1);
             end if;
             if Has_Candidate then Copy_Lock; end if;
          end Copy_Files;
       begin
          if Seen_Before (Canonical) then
             if Copy_Sources and then not Project_Tools.Files.Exists (Copy_Into) then
-               Copy_Tree (Copy_From, Copy_Into, 1);
+               Copy_Tree (Copy_From, Copy_Into, 1, Pin_Depth > 1);
             end if;
             return;
          end if;
@@ -642,6 +657,13 @@ package body Ada_Quality.Workspaces is
    begin
       Traverse (Item, Source, Identity, True, Sources);
    end Prepare;
+
+   procedure Prepare_Build (Item : in out Workspace; Reference : Workspace; Identity : String) is
+      Sources : Path_Vectors.Vector;
+   begin
+      if not Is_Active (Reference) then raise Workspace_Error with "inactive assessment snapshot"; end if;
+      Traverse (Item, Path (Reference), Identity, True, Sources, Private_Build => True);
+   end Prepare_Build;
 
    procedure Prepare_Candidate
      (Item : in out Workspace; Value : Candidate_Sources.View; Identity : String)

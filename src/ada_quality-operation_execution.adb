@@ -85,7 +85,7 @@ package body Ada_Quality.Operation_Execution is
 
       --  Keep a pristine reference through publication. Assess_Subject
       --  builds in its own disposable copy, where tools may rewrite locks.
-      Reference : Workspaces.Workspace;
+      Reference : aliased Workspaces.Workspace;
 
       function Bindings_Match return Boolean is
          Registered : constant Storage.Project_Info := Storage.Registry.Project (Item, Positive (Request.Project));
@@ -167,7 +167,7 @@ package body Ada_Quality.Operation_Execution is
               (if Request.Scope = O.Candidate_Source then Checks.Assess_Candidate
                  (Natural (Request.Project), Source, Value)
                else Checks.Assess_Snapshot
-                 (Natural (Request.Project), Workspaces.Path (Reference), To_String (Request.Project_Path), Value));
+                 (Natural (Request.Project), Reference, To_String (Request.Project_Path), Value));
             Still_Bound : constant Boolean := Bindings_Match;
          begin
             Result.Id := Current.Run_Id;

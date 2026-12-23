@@ -41,7 +41,7 @@ procedure Run_Operation_Execution_Test is
    procedure Check_Dependency_Snapshot is
       package W renames Ada_Quality.Workspaces;
       package Inputs renames Ada_Quality.Operation_Inputs;
-      Reference : W.Workspace;
+      Reference, Build : W.Workspace;
       Library : constant String := T.Child (Temp, "fixture_lib");
       Manifest : constant String := Ada_Quality.Bounded_Files.Read
         (To_String (Root) & "/alire.toml", Ada_Quality.Resource_Limits.Maximum_File_Bytes);
@@ -57,6 +57,17 @@ procedure Run_Operation_Execution_Test is
       Request := E.Bind_Request (Store, Caller, Project, Value, "snapshot");
       W.Prepare (Reference, To_String (Root), "test-reference");
       Assert (Inputs.Snapshot_Matches (Request, Value, Reference), "snapshot lost registered pin identity");
+      W.Prepare_Build (Build, Reference, "test-build");
+      declare
+         Pin : constant String := Ada.Directories.Containing_Directory (W.Path (Build)) & "/fixture_lib";
+      begin
+         Assert (Inputs.Snapshot_Matches (Request, Value, Build), "build did not inherit captured inputs");
+         Project_Tools.Files.Write_Raw_File (Pin & "/alire/alire.lock", "changed build lock" & LF);
+         Ada.Directories.Delete_File (Pin & "/alire.toml");
+         Assert (Ada.Directories.Exists (Library & "/alire.toml"), "build removed live dependency");
+      end;
+      W.Cleanup (Build);
+      Assert (Inputs.Snapshot_Matches (Request, Value, Reference), "build cleanup damaged the reference");
       Project_Tools.Files.Write_Raw_File (Library & "/README.md", "live change" & LF);
       Assert (not Inputs.Match (Request, Value), "live dependency edit was invisible");
       Assert (Inputs.Snapshot_Matches (Request, Value, Reference), "live edit invalidated a captured pin");

@@ -7,7 +7,8 @@ function Assess_Subject
    Policy     : Ada_Quality.Policy.Quality_Policy;
    Coverage_Evidence_Enabled : Boolean;
    Context : String;
-   Candidate : Candidate_Sources.View) return Assessment
+   Candidate : Candidate_Sources.View;
+   Reference : access constant Workspaces.Workspace := null) return Assessment
 is
    Result       : Assessment;
    Has_Candidate : constant Boolean := Candidate_Sources.Identity (Candidate)'Length > 0;
@@ -172,6 +173,9 @@ is
    if Has_Candidate then
       Ada_Quality.Workspaces.Prepare_Candidate
         (Stage, Candidate, Ada.Strings.Fixed.Trim (Natural'Image (Project_Id), Ada.Strings.Both));
+   elsif Reference /= null then
+      Workspaces.Prepare_Build
+        (Stage, Reference.all, Ada.Strings.Fixed.Trim (Natural'Image (Project_Id), Ada.Strings.Both));
    else
       Ada_Quality.Workspaces.Prepare
         (Stage, Root, Ada.Strings.Fixed.Trim (Natural'Image (Project_Id), Ada.Strings.Both));
