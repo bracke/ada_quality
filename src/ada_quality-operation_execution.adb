@@ -83,6 +83,26 @@ package body Ada_Quality.Operation_Execution is
       Current : S.Snapshot :=
         (if Request.Scope = O.Candidate_Source then S.Prepare_Candidate (Item, Request) else S.Prepare (Item, Request));
 
+      --  Keep a pristine reference through publication. Assess_Subject
+      --  builds in its own disposable copy, where tools may rewrite locks.
+      Reference : Workspaces.Workspace;
+
+      function Bindings_Match return Boolean is
+         Registered : constant Storage.Project_Info := Storage.Registry.Project (Item, Positive (Request.Project));
+      begin
+         return Registered.Enabled and then not Registered.Removed and then Registered.Path = Request.Project_Path
+           and then (if Request.Scope = O.Registered_Source
+                     then Operation_Inputs.Snapshot_Matches (Request, Value, Reference)
+                     else Operation_Inputs.Match (Request, Value, Source));
+      end Bindings_Match;
+
+      procedure Capture_Reference is
+      begin
+         if Request.Scope = O.Registered_Source then
+            Workspaces.Prepare (Reference, To_String (Request.Project_Path), "reference");
+         end if;
+      end Capture_Reference;
+
       function Assess_Owned return S.Snapshot is
          Owned_Fence : constant O.Fencing_Token := Current.Fence;
          protected Control is
@@ -133,22 +153,8 @@ package body Ada_Quality.Operation_Execution is
             if not Stopped then Heartbeat.Stop; Stopped := True; end if;
          end Stop_Heartbeat;
 
-         --  Keep a pristine reference through publication. Assess_Subject
-         --  builds in its own disposable copy, where tools may rewrite locks.
-         Reference : Workspaces.Workspace;
-
-         function Bindings_Match return Boolean is
-            Registered : constant Storage.Project_Info := Storage.Registry.Project (Item, Positive (Request.Project));
-         begin
-            return Registered.Enabled and then not Registered.Removed and then Registered.Path = Request.Project_Path
-              and then (if Request.Scope = O.Registered_Source
-                        then Operation_Inputs.Snapshot_Matches (Request, Value, Reference)
-                        else Operation_Inputs.Match (Request, Value, Source));
-         end Bindings_Match;
       begin
-         if Request.Scope = O.Registered_Source then
-            Workspaces.Prepare (Reference, To_String (Request.Project_Path), "reference");
-         end if;
+         Capture_Reference;
          if not Bindings_Match then
             Stop_Heartbeat;
             return S.Fail (Item, Request.Operation, Worker, Current.Fence, "immutable execution bindings changed");
