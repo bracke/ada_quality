@@ -93,6 +93,13 @@ jobs:
           ref: 2e5c415f65fd49c2a496c97813740fa9b83e02fa
           path: cryptolib
 
+      - name: Check out tomllib
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: bracke/tomllib
+          ref: e79115f9a823e14435e8bee077cec7fa68f5c1be
+          path: tomllib
+
       - name: Set up Alire
         uses: alire-project/setup-alire@1ff7d9224297858cc9ecce29b08bc6109f93e49a # v6
         with:
