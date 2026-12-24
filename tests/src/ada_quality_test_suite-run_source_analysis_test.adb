@@ -23,6 +23,8 @@ declare
      "   Label := ""password := Run_Shell"";" & ASCII.LF &
      "   -- Password := and Run_Shell are inert in comments." & ASCII.LF &
      "   Password := ""redacted"";" & ASCII.LF &
+     "   Info.Password := Masked;" & ASCII.LF &
+     "   Access_Token : constant String := ""abc"";" & ASCII.LF &
      "   Run_Shell;" & ASCII.LF &
      "   Program := Project_Tools.Processes.Argument (""bash"");" & ASCII.LF &
      "   Register_Routine;" & ASCII.LF &
@@ -223,7 +225,7 @@ begin
       end loop;
       Assert (Count = 2, "each distinct long source line remains an independently tracked finding");
    end;
-   Assert (Metrics.Secret_Matches = 1 and then Metrics.Unsafe_Processes = 2,
+   Assert (Metrics.Secret_Matches = 2 and then Metrics.Unsafe_Processes = 2,
      "credential, shell API, and shell executable patterns are detected without comment/string false positives");
    Assert (Metrics.Broad_Handlers = 1 and then Metrics.Test_Registrations = 2,
      "broad handlers and test registrations use Ada-aware source scans");

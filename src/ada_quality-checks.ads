@@ -224,8 +224,23 @@ package Ada_Quality.Checks is
    --  @param Violation Summary used when complete diagnostics violate the requirement.
    --  @return Blocked evidence when output is truncated, otherwise the normal tool/requirement result.
 
-   function Documentation_Warning_Count (Output : String) return Natural;
+   function Documentation_Warning_Count (Output : String; Owned : String := "") return Natural;
    --  Count GNATdoc's declaration-level "entity ... is not documented" diagnostics.
    --  @param Output Complete combined GNATdoc output.
+   --  @param Owned Line-feed delimited file names (with a leading line feed) of the assessed project's public
+   --  specifications, as Public_Specifications returns them; diagnostics about other files are not counted.
+   --  Empty counts every diagnostic.
    --  @return Number of diagnostics specifically reporting undocumented entities.
+
+   function Has_Documentation_Warning (Output : String; Owned : String := "") return Boolean;
+   --  Report whether GNATdoc emitted any warning about the assessed project.
+   --  @param Output Complete combined GNATdoc output.
+   --  @param Owned File names as for Documentation_Warning_Count; a warning naming no source file always counts.
+   --  @return True when a warning names an owned file or no file.
+
+   function Public_Specifications (Root : String) return String;
+   --  List the project's own public specifications: production specs that are neither private library units
+   --  nor descendants of one, so dependencies and private hierarchies are outside DOC-01 and DOC-02.
+   --  @param Root Project root directory.
+   --  @return Lowercase simple file names, each followed by a line feed, after one leading line feed.
 end Ada_Quality.Checks;

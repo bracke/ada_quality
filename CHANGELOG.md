@@ -4,6 +4,13 @@ All notable changes are recorded here. This project follows semantic versioning.
 
 ## Unreleased
 
+- BLD-03: the warning-gate wrapper of a library project gives its own Library_Dir, which gprbuild requires of a
+  project extending a library project, so library crates are measured instead of failing to load.
+- SEC-01 reports a credential name only when a string literal is assigned to it; Boolean or computed values such
+  as Field.Password := Masked are no longer embedded secrets.
+- DOC-01 and DOC-02 run GNATdoc in the leading style and count only diagnostics about the assessed project's own
+  public specifications: dependencies, private library units and their descendants, and tests are not audited.
+
 - Add explicit candidate regression comparisons against an exact registered baseline, retaining immutable request
   and evidence identities while preserving strict policy/toolchain compatibility and registered history isolation.
 

@@ -194,6 +194,46 @@ begin
             "sample.ads:2:14: warning: entity Undocumented is not documented") = 1,
          "DOC-01 counts repeated GNATdoc diagnostics once");
    end;
+   declare
+      Doc_Root : constant String := Hostile_Root & "/doc_project";
+      Owned    : Ada.Strings.Unbounded.Unbounded_String;
+   begin
+      Ada.Directories.Create_Path (Doc_Root & "/src");
+      Ada.Directories.Create_Path (Doc_Root & "/tests/src");
+      Project_Tools.Files.Write_Text_File (Doc_Root & "/src/demo.ads", "package Demo is end Demo;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Doc_Root & "/src/demo-internal.ads",
+         "--  private package in a comment is inert" & ASCII.LF &
+         "pragma Ada_2022;" & ASCII.LF & "with Ada.Text_IO;" & ASCII.LF &
+         "private package Demo.Internal is end Demo.Internal;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Doc_Root & "/src/demo-internal-parts.ads",
+         "package Demo.Internal.Parts is end Demo.Internal.Parts;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Doc_Root & "/src/demo-api.ads",
+         "limited private with Demo.Internal;" & ASCII.LF & "private with Demo.Internal.Parts;" & ASCII.LF &
+         "package Demo.API is end Demo.API;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Doc_Root & "/tests/src/demo_tests.ads", "package Demo_Tests is end;" & ASCII.LF);
+      Owned := Ada.Strings.Unbounded.To_Unbounded_String (Ada_Quality.Checks.Public_Specifications (Doc_Root));
+      Assert (To_String (Owned) = ASCII.LF & "demo-api.ads" & ASCII.LF & "demo.ads" & ASCII.LF or else
+        To_String (Owned) = ASCII.LF & "demo.ads" & ASCII.LF & "demo-api.ads" & ASCII.LF,
+        "DOC-01 audits public specs only, not private units, their children or tests: " & To_String (Owned));
+      Assert
+        (Ada_Quality.Checks.Documentation_Warning_Count
+           ("demo.ads:1:9: warning: entity Demo is not documented" & ASCII.LF &
+            "demo-internal.ads:4:17: warning: entity Demo.Internal is not documented" & ASCII.LF &
+            "giflib-animations.ads:3:9: warning: entity Giflib.Animations is not documented", To_String (Owned)) = 1,
+         "DOC-01 counts only the assessed project's public specifications, not dependencies");
+      Assert
+        (not Ada_Quality.Checks.Has_Documentation_Warning
+           ("giflib-animations.ads:3:9: warning: entity Giflib.Animations is not documented" & ASCII.LF &
+            "demo-internal-parts.ads:1:9: warning: entity Parts is not documented", To_String (Owned)) and then
+         Ada_Quality.Checks.Has_Documentation_Warning
+           ("demo-api.ads:3:9: warning: entity Demo.API is not documented", To_String (Owned)) and then
+         Ada_Quality.Checks.Has_Documentation_Warning ("warning: output directory exists", To_String (Owned)),
+         "DOC-02 ignores dependency and private-unit warnings but keeps the project's and generation warnings");
+   end;
    Assert (Flood.Status = Ada_Quality.Execution.Completed and then Flood.Truncated,
      "output larger than the internal process buffer completes with bounded capture");
    Assert (Length (Flood.Output) = 5, "large streamed output retains only the configured byte limit");
@@ -401,6 +441,60 @@ begin
         Ada.Strings.Fixed.Index (Warning_Output, "not referenced") > 0,
         "BLD-03 wrapper rejects the target warning while extending inherited switches" &
         ASCII.LF & To_String (Warning_Build.Output));
+   end;
+   --  A library project can only be extended by a project that gives its own Library_Dir.
+   Ada.Directories.Create_Directory (Hostile_Root & "/warning_library");
+   Project_Tools.Files.Write_Text_File
+     (Hostile_Root & "/warning_library/warning_library_unit.ads",
+      "package Warning_Library_Unit is" & ASCII.LF &
+      "   function Value return Integer;" & ASCII.LF &
+      "end Warning_Library_Unit;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Hostile_Root & "/warning_library/warning_library_unit.adb",
+      "package body Warning_Library_Unit is" & ASCII.LF &
+      "   function Value return Integer is (1);" & ASCII.LF &
+      "end Warning_Library_Unit;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Hostile_Root & "/warning_library/warning_library.gpr",
+      "library project Warning_Library is" & ASCII.LF &
+      "   for Source_Dirs use (""."");" & ASCII.LF &
+      "   for Object_Dir use ""library-obj"";" & ASCII.LF &
+      "   for Library_Name use ""Warning_Library"";  --  Library_Kind stays static" & ASCII.LF &
+      "   for Library_Dir use ""library-lib"";" & ASCII.LF &
+      "end Warning_Library;" & ASCII.LF);
+   Project_Tools.Files.Write_Text_File
+     (Hostile_Root & "/warning_library/ada_quality_warning_gate_1.gpr",
+      Ada_Quality.Checks.Warning_Gate_Project
+        (Ada.Directories.Full_Name (Hostile_Root & "/warning_library/warning_library.gpr"), 1));
+   declare
+      function Library_Build return Ada_Quality.Execution.Run_Result is
+        (Ada_Quality.Execution.Run
+           (Hostile_Root & "/warning_library", "gprbuild",
+            Project_Tools.Processes.Arguments
+              ([Project_Tools.Processes.Argument ("-P"),
+                Project_Tools.Processes.Argument ("ada_quality_warning_gate_1.gpr"),
+                Project_Tools.Processes.Argument ("-j4"),
+                Project_Tools.Processes.Argument ("-f"),
+                Project_Tools.Processes.Argument ("-p")]),
+            Timeout_Seconds => 20, Maximum_Bytes => 4_096));
+      Clean : constant Ada_Quality.Execution.Run_Result := Library_Build;
+   begin
+      Assert (Clean.Status = Ada_Quality.Execution.Completed and then Clean.Exit_Code = 0,
+        "BLD-03 wrapper builds a warning-free library project" & ASCII.LF & To_String (Clean.Output));
+      Project_Tools.Files.Write_Text_File
+        (Hostile_Root & "/warning_library/warning_library_unit.adb",
+         "with Ada.Text_IO;" & ASCII.LF &
+         "package body Warning_Library_Unit is" & ASCII.LF &
+         "   function Value return Integer is (1);" & ASCII.LF &
+         "end Warning_Library_Unit;" & ASCII.LF);
+      declare
+         Warned : constant Ada_Quality.Execution.Run_Result := Library_Build;
+      begin
+         Assert (Warned.Status = Ada_Quality.Execution.Completed and then Warned.Exit_Code /= 0 and then
+           Ada.Strings.Fixed.Index
+             (Ada.Characters.Handling.To_Lower (To_String (Warned.Output)), "not referenced") > 0,
+           "BLD-03 wrapper rejects a warning in a library project" & ASCII.LF & To_String (Warned.Output));
+      end;
    end;
    --  The stage can contain a project directory with the same name as
    --  the executable. The warning build must leave that directory intact.

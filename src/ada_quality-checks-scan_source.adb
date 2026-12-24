@@ -228,7 +228,7 @@ begin
 
          --  AQ-WAIVER: SRC-03 target=scan_line owner=core expires=2027-11-21 justification=ada-aware-source-rule-pass
          procedure Scan_Line (Line : String) is
-            function Code_Only return String is
+            function Code_Only (Mark_Literals : Boolean := False) return String is
                Result    : String := Line;
                In_String : Boolean := False;
                J         : Natural := Line'First;
@@ -238,7 +238,8 @@ begin
                      Result (J .. Result'Last) := [others => ' '];
                      exit;
                   elsif Line (J) = '"' then
-                     Result (J) := ' ';
+                     --  With Mark_Literals the opening quote stays, so a check can tell a literal from a name.
+                     Result (J) := (if Mark_Literals and then not In_String then '"' else ' ');
                      if In_String and then J < Line'Last and then Line (J + 1) = '"' then
                         Result (J + 1) := ' ';
                         J := J + 2;
@@ -255,6 +256,7 @@ begin
             end Code_Only;
 
             Clean : constant String := Lower (Code_Only);
+            Marked : constant String := Lower (Code_Only (Mark_Literals => True));
 
             function Tokens return Text_Vectors.Vector is
                Result : Text_Vectors.Vector;
@@ -372,7 +374,7 @@ begin
             if Contains (Clean, "register_routine") or else Contains (Clean, ".add_test") then
                Result.Test_Registrations := Result.Test_Registrations + 1;
             end if;
-            if Matches (Secret_Pattern, Clean) then
+            if Matches (Secret_Pattern, Marked) then
                Result.Secret_Matches := Result.Secret_Matches + 1;
                Note (SEC_01, "embedded-secret", "possible embedded credential assignment", File_Lines, High,
                  Context => Line);

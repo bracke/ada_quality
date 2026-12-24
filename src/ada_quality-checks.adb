@@ -39,7 +39,10 @@ package body Ada_Quality.Checks is
    use type Project_Tools.TOML.String_Parse_Status;
 
    Secret_Pattern : constant Regexp.Compile_Result :=
-     Regexp.Compile ("(aws_secret_access_key|password|api_key|access_token)\s*:=");
+     --  A credential is embedded only when a string literal is assigned; the scanned line keeps the opening quote
+     --  of each literal, so Password := Field_Is_Masked or Token := Read_Token are not reported.
+     Regexp.Compile
+       ("(aws_secret_access_key|password|api_key|access_token)\s*(:\s*constant\s+string\s*)?:=\s*""");
    Local_Pin_Pattern : constant Regexp.Compile_Result :=
      Regexp.Compile ("path\s*=");
 
@@ -107,7 +110,22 @@ package body Ada_Quality.Checks is
      (Pattern.Status = Regexp.Compile_Ok and then
       Regexp.Find_First (Pattern.Expression, Text).Status = Regexp.Match_Ok);
 
-   function Documentation_Warning_Count (Output : String) return Natural is
+   function Owned_Diagnostic (Line, Owned : String) return Boolean is
+      Colon : constant Natural := Ada.Strings.Fixed.Index (Line, ":");
+      File  : constant String := (if Colon > Line'First then Line (Line'First .. Colon - 1) else "");
+      Slash : constant Natural := Ada.Strings.Fixed.Index (File, "/", Ada.Strings.Backward);
+      Name  : constant String := (if Slash > 0 then File (Slash + 1 .. File'Last) else File);
+   begin
+      --  A diagnostic without a source file is about the generation itself and always belongs to the project.
+      if Owned'Length = 0 or else Name'Length < 5 or else
+        Name (Name'Last - 3 .. Name'Last) not in ".ads" | ".adb"
+      then
+         return True;
+      end if;
+      return Ada.Strings.Fixed.Index (Owned, ASCII.LF & Name & ASCII.LF) > 0;
+   end Owned_Diagnostic;
+
+   function Documentation_Warning_Count (Output : String; Owned : String := "") return Natural is
       Text    : constant String := Lower (Output);
       Pattern : constant String := " is not documented";
       Start   : Natural := Text'First;
@@ -115,7 +133,9 @@ package body Ada_Quality.Checks is
 
       procedure Include_Line (Last : Natural) is
       begin
-         if Last >= Start and then Ada.Strings.Fixed.Index (Text (Start .. Last), Pattern) > 0 then
+         if Last >= Start and then Ada.Strings.Fixed.Index (Text (Start .. Last), Pattern) > 0 and then
+           Owned_Diagnostic (Text (Start .. Last), Owned)
+         then
             Warnings.Include (To_Unbounded_String (Text (Start .. Last)));
          end if;
       end Include_Line;
@@ -130,6 +150,27 @@ package body Ada_Quality.Checks is
       if Start <= Text'Last then Include_Line (Text'Last); end if;
       return Natural (Warnings.Length);
    end Documentation_Warning_Count;
+
+   function Has_Documentation_Warning (Output : String; Owned : String := "") return Boolean is
+      Text  : constant String := Lower (Output);
+      Start : Natural := Text'First;
+   begin
+      for Index in Text'Range loop
+         if Text (Index) = Ada.Characters.Latin_1.LF or else Index = Text'Last then
+            declare
+               Last : constant Natural := (if Text (Index) = Ada.Characters.Latin_1.LF then Index - 1 else Index);
+            begin
+               if Last >= Start and then Ada.Strings.Fixed.Index (Text (Start .. Last), "warning:") > 0 and then
+                 Owned_Diagnostic (Text (Start .. Last), Owned)
+               then
+                  return True;
+               end if;
+            end;
+            Start := Index + 1;
+         end if;
+      end loop;
+      return False;
+   end Has_Documentation_Warning;
 
    function Valid_Manifest (Text : String) return Boolean is
       Name, Version : Ada.Strings.Unbounded.Unbounded_String;
@@ -444,6 +485,110 @@ package body Ada_Quality.Checks is
       end loop;
       return Result;
    end Source_Files;
+
+   function Public_Specifications (Root : String) return String is
+      Private_Units : Text_Sets.Set;
+      Units         : Text_Vectors.Vector;
+      Result        : Ada.Strings.Unbounded.Unbounded_String := To_Unbounded_String ([1 => ASCII.LF]);
+
+      function Unit_Name (Path : String) return String is
+         Name : String := Lower (Ada.Directories.Base_Name (Path));
+      begin
+         for C of Name loop
+            if C = '-' then C := '.'; end if;
+         end loop;
+         return Name;
+      end Unit_Name;
+
+      --  True when the library unit itself is declared private; context clauses (including private with) and
+      --  configuration pragmas before it are skipped.
+      function Declares_Private_Unit (Path : String) return Boolean is
+         Code     : constant String := Code_Without_Comments_And_Strings (Path);
+         Position : Natural := Code'First;
+
+         function Next_Word return String is
+            First : Natural;
+         begin
+            while Position <= Code'Last and then Code (Position) not in 'a' .. 'z' | '0' .. '9' | '_' | ';' loop
+               Position := Position + 1;
+            end loop;
+            First := Position;
+            if Position <= Code'Last and then Code (Position) = ';' then
+               Position := Position + 1;
+               return ";";
+            end if;
+            while Position <= Code'Last and then Code (Position) in 'a' .. 'z' | '0' .. '9' | '_' loop
+               Position := Position + 1;
+            end loop;
+            return Code (First .. Position - 1);
+         end Next_Word;
+
+         procedure Skip_Clause is
+         begin
+            while Position <= Code'Last loop
+               exit when Next_Word = ";";
+            end loop;
+         end Skip_Clause;
+      begin
+         loop
+            declare
+               Word : constant String := Next_Word;
+            begin
+               if Word = "with" or else Word = "use" or else Word = "pragma" then
+                  Skip_Clause;
+               elsif Word = "limited" then
+                  null;
+               elsif Word = "private" then
+                  declare
+                     Following : constant String := Next_Word;
+                  begin
+                     if Following = "with" then
+                        Skip_Clause;
+                     else
+                        return True;
+                     end if;
+                  end;
+               else
+                  return False;
+               end if;
+            end;
+         end loop;
+      end Declares_Private_Unit;
+
+      function Under_Private_Unit (Unit : String) return Boolean is
+      begin
+         for Index in reverse Unit'Range loop
+            if (Unit (Index) = '.' and then
+                Private_Units.Contains (To_Unbounded_String (Unit (Unit'First .. Index - 1))))
+              or else (Index = Unit'Last and then Private_Units.Contains (To_Unbounded_String (Unit)))
+            then
+               return True;
+            end if;
+         end loop;
+         return False;
+      end Under_Private_Unit;
+   begin
+      for Path_Value of Source_Files (Root) loop
+         declare
+            Path : constant String := To_String (Path_Value);
+            Rel  : constant String := "/" & Relative (Root, Path);
+         begin
+            if Has_Suffix (Path, ".ads") and then not Contains (Rel, "/tests/") and then not Contains (Rel, "/test/")
+            then
+               Units.Append (Path_Value);
+               if Declares_Private_Unit (Path) then
+                  Private_Units.Include (To_Unbounded_String (Unit_Name (Path)));
+               end if;
+            end if;
+         end;
+      end loop;
+      for Path_Value of Units loop
+         if not Under_Private_Unit (Unit_Name (To_String (Path_Value))) then
+            Append (Result, Lower (Ada.Directories.Simple_Name (To_String (Path_Value))) & ASCII.LF);
+         end if;
+      end loop;
+      return To_String (Result);
+   end Public_Specifications;
 
    function Is_Generated_Fingerprint_File (Root, Path : String) return Boolean is
      (Ada_Quality.Project_Inventory.Is_Generated_File (Root, Path));
@@ -997,6 +1142,28 @@ package body Ada_Quality.Checks is
       return False;
    end GPR_Has_Compiler_Package;
 
+   function GPR_Is_Library (Path : String) return Boolean is
+      Code     : constant String := Code_Without_Comments_And_Strings (Path);
+      Marker   : constant String := "library_name";
+      Position : Natural := Code'First;
+
+      function Identifier_Character (Value : Character) return Boolean is
+        (Value in 'a' .. 'z' | '0' .. '9' or else Value = '_');
+   begin
+      --  Every library project names its library; an extending project must then give its own Library_Dir.
+      while Position <= Code'Last loop
+         Position := Ada.Strings.Fixed.Index (Code, Marker, From => Position);
+         if Position = 0 then return False; end if;
+         if (Position = Code'First or else not Identifier_Character (Code (Position - 1))) and then
+           (Position + Marker'Length > Code'Last or else not Identifier_Character (Code (Position + Marker'Length)))
+         then
+            return True;
+         end if;
+         Position := Position + Marker'Length;
+      end loop;
+      return False;
+   end GPR_Is_Library;
+
    function Warning_Gate_Project (Path : String; Index : Positive) return String is
       Name : constant String := GPR_Project_Name (Path);
       Wrapper : constant String := "Ada_Quality_Warning_Gate_" &
@@ -1014,6 +1181,7 @@ package body Ada_Quality.Checks is
       return "project " & Wrapper & " extends """ & GPR_String (Path) & """ is" & ASCII.LF &
         "   for Object_Dir use """ & Wrapper & "-obj"";" & ASCII.LF &
         "   for Exec_Dir use """ & Wrapper & "-bin"";" & ASCII.LF &
+        (if GPR_Is_Library (Path) then "   for Library_Dir use """ & Wrapper & "-lib"";" & ASCII.LF else "") &
         "   package Compiler" & Parent & " is" & ASCII.LF &
         "      for Trailing_Required_Switches (""Ada"") use " & Previous &
         "(""-gnatwa"", ""-gnatwe"");" & ASCII.LF &

@@ -457,10 +457,12 @@ is
             Project_Tools.Processes.Argument ("--"), Project_Tools.Processes.Argument ("gnatdoc"),
             Project_Tools.Processes.Argument ("-P"), Project_Tools.Processes.Argument (Project_File),
             Project_Tools.Processes.Argument ("-O"), Project_Tools.Processes.Argument (Output_Dir),
-            Project_Tools.Processes.Argument ("--warnings")]));
+            Project_Tools.Processes.Argument ("--warnings"), Project_Tools.Processes.Argument ("--style"),
+            Project_Tools.Processes.Argument ("leading")]));
          declare
+            Owned : constant String := Public_Specifications (Root);
             Warning_Count : constant Natural :=
-              Documentation_Warning_Count (To_String (Doc_Run.Output));
+              Documentation_Warning_Count (To_String (Doc_Run.Output), Owned);
          begin
             if Doc_Run.Status /= Ada_Quality.Execution.Completed or else Doc_Run.Exit_Code /= 0 then
                Add
@@ -485,7 +487,8 @@ is
          end;
          Add
            (Inspected_Output_Result
-              (DOC_02, Doc_Run, not Contains (Lower (To_String (Doc_Run.Output)), "warning:"),
+              (DOC_02, Doc_Run,
+               not Has_Documentation_Warning (To_String (Doc_Run.Output), Public_Specifications (Root)),
                "GNATdoc generation passes without warnings", "GNATdoc reported documentation warnings"));
          if Project_Tools.Files.Exists (Output_Dir) then
             Project_Tools.Files.Delete_Tree (Output_Dir);
