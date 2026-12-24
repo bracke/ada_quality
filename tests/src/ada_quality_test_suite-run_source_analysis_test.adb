@@ -148,7 +148,16 @@ begin
          Ada.Directories.Delete_File (Path);
          Assert (Rejected, "reject a source one byte over the streamed limit");
       end;
+      Project_Tools.Files.Write_Text_File
+        (Subunit_Root & "/src/example-count.adb",
+         "with System;" & ASCII.LF & "separate (Example)" & ASCII.LF &
+         "function Count return Natural is" & ASCII.LF & "   P : System.Address := System.Null_Address;" & ASCII.LF &
+         "begin" & ASCII.LF & "   return 1;" & ASCII.LF & "end Count;" & ASCII.LF);
+      Project_Tools.Files.Write_Text_File
+        (Subunit_Root & "/src/shell.adb",
+         "procedure Shell is begin System (Cmd); end Shell;" & ASCII.LF);
       Subunits := Ada_Quality.Checks.Analyze_Source (Subunit_Root, Policy);
+      Assert (Subunits.Unsafe_Processes = 1, "System calls remain visible alongside predefined package references");
       Assert (Subunits.Naming_Errors = 2,
         "split private declarations and subunits retain exact file name checks");
    end;

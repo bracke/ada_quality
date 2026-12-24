@@ -336,7 +336,7 @@ begin
                            end if;
                            for K in First .. Words.Last_Index loop
                               exit when K - Words.First_Index >= Name_Words;
-                              exit when To_String (Words (K)) in "is" | "with" | "renames";
+                              exit when To_String (Words (K)) in "is" | "with" | "renames" | "return";
                               Append (Unit_Name, To_String (Words (K)));
                            end loop;
                            Unit_Name_Checked := True;

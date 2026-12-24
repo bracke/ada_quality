@@ -86,6 +86,23 @@ package body Ada_Quality.Source_Safety is
          Position := Position + 1;
       end loop;
       Shell_API := Is_Shell_API (Line (First .. Position - 1));
+      --  Ada's predefined System package is also the name of a C shell API.
+      if Shell_API and then Lower (Line (First .. Position - 1)) = "system" then
+         declare
+            Next : Natural := Position;
+            Prefix : constant String :=
+              Lower (Ada.Strings.Fixed.Trim (Line (Line'First .. First - 1), Ada.Strings.Both));
+         begin
+            while Next <= Line'Last and then Line (Next) in ' ' | ASCII.HT loop
+               Next := Next + 1;
+            end loop;
+            if Next <= Line'Last and then (Line (Next) = '.'
+              or else (Prefix in "with" | "use" | "private with" | "limited with" and then Line (Next) in ';' | ','))
+            then
+               Shell_API := False;
+            end if;
+         end;
+      end if;
       Process_Context := Is_Process_Context (Line (First .. Position - 1));
    end Consume_Identifier;
 
