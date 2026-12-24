@@ -128,6 +128,13 @@ procedure Run_Operation_Execution_Test is
          begin
             delay 0.5;
             First := Read;
+            declare
+               Peer : Ada_Quality.Storage.Store;
+            begin
+               Ada_Quality.Storage.Open (Peer, T.Child (Temp, "operations.db"), Create_If_Missing => False);
+               Ada_Quality.Storage.Registry.Add_Tag (Peer, Project, "concurrent");
+               Ada_Quality.Storage.Close (Peer);
+            end;
             delay 11.0;
             Later := Read;
             --  Publication must still describe the tree captured before the child started.
@@ -146,6 +153,8 @@ procedure Run_Operation_Execution_Test is
       end;
       Assert (State.State = O.Completed,
               "existing assessment engine did not publish its complete outcome: " & O.Image (State.State));
+      Assert (Ada_Quality.Storage.Registry.Has_Tag (Ada_Quality.Storage.Registry.Project (Store, Project),
+                                                    "concurrent"), "concurrent registry update lost");
       Run := State.Run_Id;
       Write ("README.md", "source changed after terminal publication" & LF);
       State := E.Execute (Store, Request, Worker, Value);

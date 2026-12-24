@@ -37,7 +37,7 @@ package body Ada_Quality.Storage.Operations is
       Action : Mutation; Seconds : Lease_Seconds := 60; Reason : String := "";
       Value : Types.Assessment := (others => <>)) return Snapshot;
 
-   type Operation_Guard (Control : not null access GNAT.Semaphores.Binary_Semaphore) is
+   type Operation_Guard (Control : not null access GNAT.Semaphores.Binary_Semaphore; Wait : Boolean) is
      new Ada.Finalization.Limited_Controlled with record
       Acquired : Boolean := False;
    end record;
@@ -48,6 +48,11 @@ package body Ada_Quality.Storage.Operations is
    begin
       --  Controlled initialization and finalization defer task abort, so an
       --  aborted caller cannot strand a successfully acquired local guard.
+      if Self.Wait then
+         Self.Control.Seize;
+         Self.Acquired := True;
+         return;
+      end if;
       select
          Self.Control.Seize;
          Self.Acquired := True;
@@ -74,9 +79,7 @@ package body Ada_Quality.Storage.Operations is
       return Ada_Quality.Persistence.Database_Identity (Row);
    end Identity;
 
-   function Database_Identity (Item : in out Store) return String is
-      Guard : Operation_Guard (Item.Operation_Control'Access);
-      pragma Unreferenced (Guard);
+   function Read_Identity (Item : in out Store) return String is
       Tx : Database.Transactions.Transaction;
    begin
       if not Item.Opened then raise Storage_Error with "database is not open"; end if;
@@ -93,7 +96,53 @@ package body Ada_Quality.Storage.Operations is
             if Database.Transactions.Is_Active (Tx) then Database.Transactions.Rollback (Tx); end if;
             raise;
       end;
+   end Read_Identity;
+
+   function Database_Identity (Item : in out Store) return String is
+      Guard : Operation_Guard (Item.Operation_Control'Access, False);
+      pragma Unreferenced (Guard);
+   begin
+      return Read_Identity (Item);
    end Database_Identity;
+
+   procedure Connect (Target : in out Store; Path, Expected : String; Reader, Heartbeat : Boolean) is
+   begin
+      Reconnect (Target, Path, Reader, Heartbeat);
+      if Read_Identity (Target) /= Expected then raise Operation_Conflict with "operation database replaced"; end if;
+   exception
+      when others =>  --  AQ: audited exception boundary
+         Close (Target);
+         raise;
+   end Connect;
+
+   procedure Without_Writer (Item : in out Store; Work : not null access procedure) is
+      procedure Restore is
+         Guard : Operation_Guard (Item.Operation_Control'Access, True);
+         pragma Unreferenced (Guard);
+         Expected : constant String := To_String (Item.Detached_Identity);
+      begin
+         Item.Detached_Identity := Null_Unbounded_String;
+         Connect (Item, To_String (Item.Location), Expected, False, False);
+      end Restore;
+   begin
+      declare
+         Guard : Operation_Guard (Item.Operation_Control'Access, True);
+         pragma Unreferenced (Guard);
+         Expected : constant Unbounded_String := To_Unbounded_String (Read_Identity (Item));
+      begin
+         Close (Item);
+         Require_OK (Database.Last_Result (Item.DB), "release assessment writer");
+         Item.Detached_Identity := Expected;
+      end;
+      begin
+         Work.all;
+      exception
+         when others =>  --  AQ: audited exception boundary
+            Restore;
+            raise;
+      end;
+      Restore;
+   end Without_Writer;
 
    function Decode
      (Item : in out Store; Tx : in out Database.Transactions.Transaction; Row : Entity) return Snapshot
@@ -192,11 +241,19 @@ package body Ada_Quality.Storage.Operations is
    end Find;
 
    function Lookup (Item : in out Store; Operation : O.Operation_Id) return Snapshot is
-      Guard : Operation_Guard (Item.Operation_Control'Access);
+      Guard : Operation_Guard (Item.Operation_Control'Access, False);
       pragma Unreferenced (Guard);
       Tx : Database.Transactions.Transaction;
    begin
       if not O.Is_Present (Operation) then raise O.Invalid_Request; end if;
+      if Length (Item.Detached_Identity) > 0 then
+         declare
+            Reader : Store;
+         begin
+            Connect (Reader, To_String (Item.Location), To_String (Item.Detached_Identity), True, False);
+            return Lookup (Reader, Operation);
+         end;
+      end if;
       if not Item.Opened then raise Storage_Error with "database is not open"; end if;
       begin
          Database.Transactions.Begin_Read (Item.DB, Tx);
@@ -271,7 +328,7 @@ package body Ada_Quality.Storage.Operations is
    end Allocate;
 
    function Prepare_Subject (Item : in out Store; Request : O.Assessment_Request) return Snapshot is
-      Guard : Operation_Guard (Item.Operation_Control'Access);
+      Guard : Operation_Guard (Item.Operation_Control'Access, False);
       pragma Unreferenced (Guard);
       Tx : Database.Transactions.Transaction;
    begin
@@ -363,7 +420,7 @@ package body Ada_Quality.Storage.Operations is
      (Change (Item, Operation, Worker, Fence, Publish_Work, Value => Value));
 
    function Is_Managed_Run (Item : in out Store; Run_Id : Positive) return Boolean is
-      Guard : Operation_Guard (Item.Operation_Control'Access);
+      Guard : Operation_Guard (Item.Operation_Control'Access, False);
       pragma Unreferenced (Guard);
       Tx : Database.Transactions.Transaction;
       Result : Boolean := False;

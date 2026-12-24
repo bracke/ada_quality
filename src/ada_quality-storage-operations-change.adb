@@ -4,7 +4,7 @@ function Change
    Action : Mutation; Seconds : Lease_Seconds := 60; Reason : String := "";
    Value : Types.Assessment := (others => <>)) return Snapshot
 is
-   Guard : Operation_Guard (Item.Operation_Control'Access);
+   Guard : Operation_Guard (Item.Operation_Control'Access, Action = Extend);
    pragma Unreferenced (Guard);
    Tx : Database.Transactions.Transaction;
    Current : Snapshot;
@@ -177,6 +177,18 @@ is
    end Check_Commit_Clock;
 begin
    if not O.Is_Present (Operation) or else not O.Is_Present (Worker) then raise O.Invalid_Request; end if;
+   if Action = Extend and then Length (Item.Detached_Identity) > 0 then
+      declare
+         Writer : Store;
+         Updated : Snapshot;
+      begin
+         Connect (Writer, To_String (Item.Location), To_String (Item.Detached_Identity), False, True);
+         Updated := Change (Writer, Operation, Worker, Fence, Extend, Seconds);
+         Close (Writer);
+         Require_OK (Database.Last_Result (Writer.DB), "release heartbeat writer");
+         return Updated;
+      end;
+   end if;
    if not Item.Opened then raise Storage_Error with "database is not open"; end if;
    begin
       Database.Transactions.Begin_Write (Item.DB, Tx);

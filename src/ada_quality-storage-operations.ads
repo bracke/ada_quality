@@ -49,6 +49,10 @@ package Ada_Quality.Storage.Operations is
    --  @param Item Authoritative database.
    --  @param Request Complete immutable candidate request derived by the candidate executor.
    --  @return Original or new candidate allocation, retaining the exact native subject and manifest bindings.
+   procedure Without_Writer (Item : in out Store; Work : not null access procedure);
+   --  Run external assessment work outside the file lock. During the callback,
+   --  Lookup and Renew use short, independently fenced database sessions.
+
    function Lookup (Item : in out Store; Operation : O.Operation_Id) return Snapshot;
    --  Resolve an existing caller identity without allocating a run or accepting caller-supplied result claims.
    --  @param Item Open exclusive database handle.

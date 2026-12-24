@@ -137,11 +137,15 @@ private
       Schemas : Schema_Array;
       Next_Identifiers : Identifier_Array := [others => 1];
       Opened  : Boolean := False;
+      Location, Detached_Identity : Unbounded_String;
       Next_Testing_Fault : Testing_Fault_Point := No_Testing_Fault;
       Legacy_Testing_Evidence : Boolean := False;
       Operation_Control : aliased GNAT.Semaphores.Binary_Semaphore
         (Initially_Available => True, Ceiling => System.Priority'Last);
    end record;
+
+   procedure Reconnect (Item : in out Store; Path : String; Read_Only, Heartbeat : Boolean);
+   --  Reopen a current schema without creating or migrating a replacement.
 
    overriding procedure Finalize (Item : in out Store);
    --  Close the database and release its lock during controlled finalization.

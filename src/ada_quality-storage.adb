@@ -7,6 +7,7 @@ with Ada_Quality.Persistence;
 with Ada_Quality.Storage.Operation_Migrations;
 with Database.Catalog;
 with Database.Predicates;
+with Database.Sessions;
 with Database.Transactions;
 
 package body Ada_Quality.Storage is
@@ -36,7 +37,7 @@ package body Ada_Quality.Storage is
       end if;
    end Trigger_Testing_Fault;
 
-   procedure Initialize_Identifiers (Item : in out Store);
+   procedure Initialize_Identifiers (Item : in out Store; Only : Natural := 0);
 
    procedure Require_OK (Status : Database.Status.Result; Context : String) is
    begin
@@ -371,7 +372,9 @@ package body Ada_Quality.Storage is
    procedure Open (Item : in out Store; Path : String; Create_If_Missing : Boolean := True) is
       Exists : constant Boolean := Ada.Directories.Exists (Path);
    begin
+      if Length (Item.Detached_Identity) > 0 then raise Storage_Error with "assessment active"; end if;
       if Item.Opened then Close (Item); end if;
+      Item.Location := To_Unbounded_String (Ada.Directories.Full_Name (Path));
       if Exists then
          Database.Open (Item.DB, Encode (Path));
       elsif Create_If_Missing then
@@ -395,6 +398,22 @@ package body Ada_Quality.Storage is
          raise;
    end Open;
 
+   procedure Reconnect (Item : in out Store; Path : String; Read_Only, Heartbeat : Boolean) is
+   begin
+      Database.Sessions.Open_Wait (Item.DB, Encode (Path), Read_Only, 120.0);
+      Require_OK (Database.Last_Result (Item.DB), "reopen operation database");
+      Item.Opened := True;
+      Load_Schemas (Item, Last => Item.Schemas'Last);
+      if not Read_Only then
+         Initialize_Identifiers (Item, (if Heartbeat then Operation_Events_Table else 0));
+      end if;
+   exception
+      when others =>  --  AQ: audited exception boundary
+         if Database.Is_Open (Item.DB) then Database.Close (Item.DB); end if;
+         Item.Opened := False;
+         raise;
+   end Reconnect;
+
    procedure Close (Item : in out Store) is
    begin
       if Item.Opened then
@@ -410,13 +429,15 @@ package body Ada_Quality.Storage is
       Close (Item);
    end Finalize;
 
-   procedure Initialize_Identifiers (Item : in out Store) is
+   procedure Initialize_Identifiers (Item : in out Store; Only : Natural := 0) is
       Tx     : Database.Transactions.Transaction;
       Cursor : Entity_Tables.Cursor;
       Status : Database.Status.Result;
    begin
       Database.Transactions.Begin_Read (Item.DB, Tx);
-      for Table in Item.Schemas'Range loop
+      for Table in (if Only = 0 then Item.Schemas'First else Only) ..
+        (if Only = 0 then Item.Schemas'Last else Only)
+      loop
          declare
             Max_Id : Natural := 0;
          begin

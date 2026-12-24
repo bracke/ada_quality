@@ -90,11 +90,12 @@ package body Ada_Quality.Operation_Execution is
       function Bindings_Match return Boolean is
          Registered : constant Storage.Project_Info := Storage.Registry.Project (Item, Positive (Request.Project));
       begin
-         return Registered.Enabled and then not Registered.Removed and then Registered.Path = Request.Project_Path
-           and then (if Request.Scope = O.Registered_Source
-                     then Operation_Inputs.Snapshot_Matches (Request, Value, Reference)
-                     else Operation_Inputs.Match (Request, Value, Source));
+         return Registered.Enabled and then not Registered.Removed and then Registered.Path = Request.Project_Path;
       end Bindings_Match;
+
+      function Inputs_Match return Boolean is
+        (if Request.Scope = O.Registered_Source then Operation_Inputs.Snapshot_Matches (Request, Value, Reference)
+         else Operation_Inputs.Match (Request, Value, Source));
 
       procedure Capture_Reference is
       begin
@@ -122,21 +123,22 @@ package body Ada_Quality.Operation_Execution is
             entry Stop;
          end Heartbeat;
          task body Heartbeat is
+            Interval : Duration := 10.0;
          begin
             loop
                select
                   accept Stop;
                   exit;
                or
-                  delay 10.0;
+                  delay Interval;
                   if not Control.Lost then
                      begin
                         declare
                            Renewed : constant S.Snapshot := S.Renew
-                             (Item, Request.Operation, Worker, Owned_Fence);
+                             (Item, Request.Operation, Worker, Owned_Fence, Seconds => 300);
                            pragma Unreferenced (Renewed);
                         begin
-                           null;
+                           Interval := 60.0;
                         end;
                      exception
                         when S.Operation_Busy => null;
@@ -153,9 +155,18 @@ package body Ada_Quality.Operation_Execution is
             if not Stopped then Heartbeat.Stop; Stopped := True; end if;
          end Stop_Heartbeat;
 
+         Ready, Still_Bound : Boolean := False;
+         procedure Prepare is
+         begin
+            Capture_Reference;
+            Ready := Inputs_Match;
+         end Prepare;
       begin
-         Capture_Reference;
-         if not Bindings_Match then
+         Current := S.Renew (Item, Request.Operation, Worker, Owned_Fence, Seconds => 300);
+         if Current.State = O.Recovering then
+            S.Without_Writer (Item, Prepare'Access);
+         end if;
+         if not Bindings_Match or else (Current.State = O.Recovering and then not Ready) then
             Stop_Heartbeat;
             return S.Fail (Item, Request.Operation, Worker, Current.Fence, "immutable execution bindings changed");
          end if;
@@ -163,17 +174,27 @@ package body Ada_Quality.Operation_Execution is
             Current := S.Resume (Item, Request.Operation, Worker, Current.Fence);
          end if;
          declare
-            Result : Types.Assessment :=
-              (if Request.Scope = O.Candidate_Source then Checks.Assess_Candidate
-                 (Natural (Request.Project), Source, Value)
-               else Checks.Assess_Snapshot
-                 (Natural (Request.Project), Reference, To_String (Request.Project_Path), Value));
-            Still_Bound : constant Boolean := Bindings_Match;
+            Result : Types.Assessment;
+            procedure Compute is
+            begin
+               if not Ready then Prepare; end if;
+               if not Ready or else Control.Lost then return; end if;
+               Result := (if Request.Scope = O.Candidate_Source then Checks.Assess_Candidate
+                            (Natural (Request.Project), Source, Value)
+                          else Checks.Assess_Snapshot
+                            (Natural (Request.Project), Reference, To_String (Request.Project_Path), Value));
+               Still_Bound := Inputs_Match;
+               Stop_Heartbeat;
+            end Compute;
          begin
+            S.Without_Writer (Item, Compute'Access);
             Result.Id := Current.Run_Id;
             Stop_Heartbeat;
             if Control.Lost then raise S.Lease_Lost with "assessment heartbeat lost ownership"; end if;
-            if not Still_Bound then
+            if not Ready then
+               return S.Fail (Item, Request.Operation, Worker, Current.Fence, "immutable execution bindings changed");
+            end if;
+            if not Still_Bound or else not Bindings_Match then
                return S.Fail (Item, Request.Operation, Worker, Current.Fence, "execution bindings drifted during work");
             end if;
             --  Publication writes and verifies the entire evidence set in
@@ -186,6 +207,7 @@ package body Ada_Quality.Operation_Execution is
          when S.Lease_Lost => Stop_Heartbeat; raise;
          when Error : others =>  --  AQ: audited exception boundary
             Stop_Heartbeat;
+            if not Storage.Is_Open (Item) then raise; end if;
             if Control.Lost then raise S.Lease_Lost with "assessment heartbeat lost ownership"; end if;
             declare
                Persisted : constant S.Snapshot := S.Lookup (Item, Request.Operation);

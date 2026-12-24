@@ -55,9 +55,12 @@ authoritative persistence, refuses live ownership, and reconciles expired/interr
 It never invents a new logical attempt or run. `cancel` requires the exact retained fence and a present worker;
 prepared cancellation uses fence zero. Terminal cancellation replay returns the original terminal disposition.
 
-The existing store holds an exclusive process lock while an assessment executes. A competing CLI may receive a
-structured busy result; callers must defer within their own bounded budgets. In-process users can share the supported
-operation API and its short transaction guard. No CLI command bypasses the store lock.
+Registered and candidate assessments release the database file lock during the external checks.
+The operation keeps its durable fence. Lookups use shared sessions, and a heartbeat opens a short
+writer session to renew the lease. Publication reopens the existing store, verifies its identity,
+refreshes identifier counters and checks the project and worker fence again. Reopening never creates
+or migrates a replacement database. A competing command can still see contention during a transaction.
+It must respect its existing retry budget. No command bypasses the store lock.
 
 ## Strict documents and classification
 
