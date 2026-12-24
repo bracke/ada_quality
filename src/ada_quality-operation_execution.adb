@@ -119,6 +119,21 @@ package body Ada_Quality.Operation_Execution is
             end Mark_Lost;
             function Lost return Boolean is (Ownership_Lost);
          end Control;
+         --  One heartbeat: renew the lease unless ownership is already lost.
+         procedure Beat (Interval : in out Duration) is
+         begin
+            if Control.Lost then return; end if;
+            declare
+               Renewed : constant S.Snapshot := S.Renew
+                 (Item, Request.Operation, Worker, Owned_Fence, Seconds => 300);
+               pragma Unreferenced (Renewed);
+            begin
+               Interval := 60.0;
+            end;
+         exception
+            when S.Operation_Busy => null;
+            when others => Control.Mark_Lost;  --  AQ: audited exception boundary
+         end Beat;
          task Heartbeat is
             entry Stop;
          end Heartbeat;
@@ -131,20 +146,7 @@ package body Ada_Quality.Operation_Execution is
                   exit;
                or
                   delay Interval;
-                  if not Control.Lost then
-                     begin
-                        declare
-                           Renewed : constant S.Snapshot := S.Renew
-                             (Item, Request.Operation, Worker, Owned_Fence, Seconds => 300);
-                           pragma Unreferenced (Renewed);
-                        begin
-                           Interval := 60.0;
-                        end;
-                     exception
-                        when S.Operation_Busy => null;
-                        when others => Control.Mark_Lost;  --  AQ: audited exception boundary
-                     end;
-                  end if;
+                  Beat (Interval);
                end select;
             end loop;
          end Heartbeat;
@@ -161,19 +163,26 @@ package body Ada_Quality.Operation_Execution is
             Capture_Reference;
             Ready := Inputs_Match;
          end Prepare;
-      begin
-         Current := S.Renew (Item, Request.Operation, Worker, Owned_Fence, Seconds => 300);
-         if Current.State = O.Recovering then
-            S.Without_Writer (Item, Prepare'Access);
-         end if;
-         if not Bindings_Match or else (Current.State = O.Recovering and then not Ready) then
-            Stop_Heartbeat;
-            return S.Fail (Item, Request.Operation, Worker, Current.Fence, "immutable execution bindings changed");
-         end if;
-         if Current.State = O.Recovering then
-            Current := S.Resume (Item, Request.Operation, Worker, Current.Fence);
-         end if;
-         declare
+
+         --  Renew the lease and, for a recovering operation, recapture and recheck its inputs before resuming.
+         --  False when the immutable bindings no longer hold.
+         function Admitted return Boolean is
+         begin
+            Current := S.Renew (Item, Request.Operation, Worker, Owned_Fence, Seconds => 300);
+            if Current.State = O.Recovering then
+               S.Without_Writer (Item, Prepare'Access);
+            end if;
+            if not Bindings_Match or else (Current.State = O.Recovering and then not Ready) then
+               return False;
+            end if;
+            if Current.State = O.Recovering then
+               Current := S.Resume (Item, Request.Operation, Worker, Current.Fence);
+            end if;
+            return True;
+         end Admitted;
+
+         --  Assess outside the writer and publish the evidence while the original fence is live.
+         function Assess_And_Publish return S.Snapshot is
             Result : Types.Assessment;
             procedure Compute is
             begin
@@ -202,12 +211,12 @@ package body Ada_Quality.Operation_Execution is
             --  transaction. Reserve time while the original fence is live.
             Current := S.Renew (Item, Request.Operation, Worker, Owned_Fence, Seconds => 600);
             return S.Publish (Item, Request.Operation, Worker, Current.Fence, Result);
-         end;
-      exception
-         when S.Lease_Lost => Stop_Heartbeat; raise;
-         when Error : others =>  --  AQ: audited exception boundary
-            Stop_Heartbeat;
-            if not Storage.Is_Open (Item) then raise; end if;
+         end Assess_And_Publish;
+
+         --  Record an unexpected failure, unless ownership was lost or the operation already reached a terminal
+         --  state, which then stands.
+         function Failed (Name, Message : String) return S.Snapshot is
+         begin
             if Control.Lost then raise S.Lease_Lost with "assessment heartbeat lost ownership"; end if;
             declare
                Persisted : constant S.Snapshot := S.Lookup (Item, Request.Operation);
@@ -215,9 +224,20 @@ package body Ada_Quality.Operation_Execution is
                if Persisted.Found and then O.Is_Terminal (Persisted.State) then return Persisted; end if;
             end;
             return S.Fail
-              (Item, Request.Operation, Worker, Current.Fence,
-               Operation_Journal.Failure_Reason
-                 (Ada.Exceptions.Exception_Name (Error), Ada.Exceptions.Exception_Message (Error)));
+              (Item, Request.Operation, Worker, Current.Fence, Operation_Journal.Failure_Reason (Name, Message));
+         end Failed;
+      begin
+         if not Admitted then
+            Stop_Heartbeat;
+            return S.Fail (Item, Request.Operation, Worker, Current.Fence, "immutable execution bindings changed");
+         end if;
+         return Assess_And_Publish;
+      exception
+         when S.Lease_Lost => Stop_Heartbeat; raise;
+         when Error : others =>  --  AQ: audited exception boundary
+            Stop_Heartbeat;
+            if not Storage.Is_Open (Item) then raise; end if;
+            return Failed (Ada.Exceptions.Exception_Name (Error), Ada.Exceptions.Exception_Message (Error));
       end Assess_Owned;
    begin
       if O.Is_Terminal (Current.State) then return Current; end if;
