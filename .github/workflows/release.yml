@@ -34,21 +34,21 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/database
-          ref: 4583c554293743ce0b5b61c5d5fe4da4629ca70f
+          ref: 54b1e0e3991c6bded68e9bba62b26cbdd3575de9
           path: database
 
       - name: Check out project_tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/project_tools
-          ref: d6779d2509ac6859ee15363328e868e5b62fb992
+          ref: e10adc26e2ef1ece624a9341f837e29567a21b72
           path: project_tools
 
       - name: Check out hostkit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/hostkit
-          ref: 2fb21889d8518e7a609f1b5b61c95a5e7fb68d48
+          ref: 856df82acf08b7a71491f498726e1e3d97e31167
           path: hostkit
 
       - name: Check out jsonlib
@@ -69,14 +69,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/messages
-          ref: 6d092f9590c6b0cb0d7704ce20c33b3ac76b8d14
+          ref: 08984eeed9ff7252c36844522d6ec8ca3a31f59a
           path: messages
 
       - name: Check out regexp
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/regexp
-          ref: 1925917d84e16a7a8890df8a1668b45c69a2ac55
+          ref: 979d3b3af45b1d51df1fb1b6798d92f090cf0cd9
           path: regexp
 
       - name: Check out i18n
@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: bracke/cryptolib
-          ref: 2e5c415f65fd49c2a496c97813740fa9b83e02fa
+          ref: d87521b88c241c11c4dd235b97652283b66e8727
           path: cryptolib
 
       - name: Check out tomllib
@@ -99,6 +99,13 @@ jobs:
           repository: bracke/tomllib
           ref: e79115f9a823e14435e8bee077cec7fa68f5c1be
           path: tomllib
+
+      - name: Check out awklib
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: bracke/awklib
+          ref: 648bd7466e3b36112027c2116326b146224b2e21
+          path: awklib
 
       - name: Set up Alire
         uses: alire-project/setup-alire@1ff7d9224297858cc9ecce29b08bc6109f93e49a # v6
