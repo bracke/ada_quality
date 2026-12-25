@@ -112,6 +112,9 @@ jobs:
         with:
           version: 2.1.0
 
+      - name: Select the default toolchain
+        run: alr -n toolchain --select gnat_native=15.2.1 gprbuild=25.0.1
+
       - name: Validate tag and resolve sibling crates
         working-directory: ada_quality
         shell: bash
