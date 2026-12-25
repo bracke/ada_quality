@@ -189,7 +189,7 @@ package body Ada_Quality.Candidate_Sources is
       return Result;
    end Manifest_For;
 
-   procedure Check_Inspection (Value : View; Doc : D.Document) is
+   procedure Check_Inspection (Value : View; Doc : D.Document; Current_Only : Boolean := False) is
       Root : constant D.Node := Doc.Root;
    begin
       Require (Doc.Length (Root) = 20 and then Text (Doc, Root, "kind") = "work-operation"
@@ -198,7 +198,9 @@ package body Ada_Quality.Candidate_Sources is
                and then Text (Doc, Root, "task_id") = Metadata (Value, "task")
                and then Text (Doc, Root, "execution_generation") = Metadata (Value, "generation")
                and then Text (Doc, Root, "workspace_id") = Metadata (Value, "workspace")
-               and then Text (Doc, Root, "source_fingerprint") = Metadata (Value, "source_fingerprint"),
+               and then Text (Doc, Root, "source_fingerprint") /= ""
+               and then (Current_Only or else
+                 Text (Doc, Root, "source_fingerprint") = Metadata (Value, "source_fingerprint")),
                "candidate native source or current execution binding changed");
    end Check_Inspection;
 
@@ -223,10 +225,26 @@ package body Ada_Quality.Candidate_Sources is
         (Query (Registered_Root, Runner, "candidate-status", P.Arguments
            ([P.Argument ("--project"), P.Argument (Registered_Root),
              P.Argument ("--candidate-id"), P.Argument (Candidate_Id)])), Registered_Root, Runner, Candidate_Id);
-      Check_Inspection
-        (Value, Query (Registered_Root, Runner, "inspect", P.Arguments
+      declare
+         Args : P.Argument_Vectors.Vector := P.Arguments
            ([P.Argument ("--project"), P.Argument (Registered_Root),
-             P.Argument ("--task"), P.Argument (Metadata (Value, "task"))])));
+             P.Argument ("--task"), P.Argument (Metadata (Value, "task"))]);
+         Current : constant D.Document := Query (Registered_Root, Runner, "inspect", Args);
+      begin
+         if Text (Current, Current.Root, "source_fingerprint") = Metadata (Value, "source_fingerprint") then
+            Check_Inspection (Value, Current);
+         else
+            --  Older manifests used stamps from the active workspace. Ask
+            --  the owner to reconstruct that revision from the current
+            --  project and verify the same complete binding again.
+            Check_Inspection (Value, Current, Current_Only => True);
+            Require (Metadata (Value, "source_fingerprint") /= "",
+                     "missing historical candidate binding");
+            Args.Append (P.Argument ("--workspace-id"));
+            Args.Append (P.Argument (Metadata (Value, "workspace")));
+            Check_Inspection (Value, Query (Registered_Root, Runner, "inspect", Args));
+         end if;
+      end;
       Value.Source_Print := To_Unbounded_String (Checks.Source_Fingerprint (Source_Path (Value)));
       Verify_Staged (Value, Source_Path (Value));
       Value.Manifest_Id := Manifest_For (Value);
