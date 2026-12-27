@@ -1,4 +1,5 @@
 with Ada_Quality.Release_Checkers;
+with Ada_Quality.Documentation_Profiles;
 with Ada_Quality.Assessment_Operations;
 separate (Ada_Quality.Checks)
 function Assess_Subject
@@ -447,18 +448,23 @@ is
              (To_String (Execution_Root), Relative
                 (Root, To_String (Project_GPRs.First_Element)));
          Output_Dir : constant String := Ada_Quality.Workspaces.Scratch_Path (Stage, "gnatdoc");
+         use type Documentation_Profiles.Method;
+         Doc_Args : Project_Tools.Processes.Argument_Vectors.Vector :=
+           Args ([Project_Tools.Processes.Argument ("exec"),
+            Project_Tools.Processes.Argument ("--"), Project_Tools.Processes.Argument ("gnatdoc"),
+            Project_Tools.Processes.Argument ("-P"), Project_Tools.Processes.Argument (Project_File),
+            Project_Tools.Processes.Argument ("-O"), Project_Tools.Processes.Argument (Output_Dir),
+            Project_Tools.Processes.Argument ("--warnings")]);
       begin
          if Project_Tools.Files.Exists (Output_Dir) then
             Project_Tools.Files.Delete_Tree (Output_Dir);
          end if;
+         if not Has_Candidate or else Documentation_Profiles.Current = Documentation_Profiles.Leading then
+            Doc_Args.Append (Project_Tools.Processes.Argument ("--style"));
+            Doc_Args.Append (Project_Tools.Processes.Argument ("leading"));
+         end if;
          Doc_Run := Execute
-           ("gnatdoc", To_String (Execution_Root), Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
-            Args ([Project_Tools.Processes.Argument ("exec"),
-            Project_Tools.Processes.Argument ("--"), Project_Tools.Processes.Argument ("gnatdoc"),
-            Project_Tools.Processes.Argument ("-P"), Project_Tools.Processes.Argument (Project_File),
-            Project_Tools.Processes.Argument ("-O"), Project_Tools.Processes.Argument (Output_Dir),
-            Project_Tools.Processes.Argument ("--warnings"), Project_Tools.Processes.Argument ("--style"),
-            Project_Tools.Processes.Argument ("leading")]));
+           ("gnatdoc", To_String (Execution_Root), Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire), Doc_Args);
          declare
             Owned : constant String := Public_Specifications (Root);
             Warning_Count : constant Natural :=

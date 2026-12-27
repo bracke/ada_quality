@@ -5,6 +5,7 @@ with Ada.Streams.Stream_IO;
 with Ada.Strings.Unbounded;
 with Ada_Quality.Bounded_Files;
 with Ada_Quality.Checks;
+with Ada_Quality.Documentation_Profiles;
 with Ada_Quality.Resource_Limits;
 with Ada_Quality.Tools;
 with Ada_Quality.Types;
@@ -208,7 +209,8 @@ package body Ada_Quality.Operation_Inputs is
          raise O.Invalid_Request with "candidate profile requires native producer evidence";
       end if;
       CryptoLib.Hashes.Initialize_SHA256 (Hash);
-      Frame (Hash, "ada-quality-candidate-assessment-profile-v1");
+      Frame (Hash, "ada-quality-candidate-assessment-profile-v2");
+      Frame (Hash, Documentation_Profiles.Current'Image);
       Frame (Hash, Profile (Value));
       Frame (Hash, Candidate_Sources.Producer_Fingerprint (Source));
       return Finish (Hash);
