@@ -209,7 +209,7 @@ package body Ada_Quality.Operation_Inputs is
          raise O.Invalid_Request with "candidate profile requires native producer evidence";
       end if;
       CryptoLib.Hashes.Initialize_SHA256 (Hash);
-      Frame (Hash, "ada-quality-candidate-assessment-profile-v2");
+      Frame (Hash, "ada-quality-candidate-assessment-profile-v3");
       Frame (Hash, Documentation_Profiles.Current'Image);
       Frame (Hash, Profile (Value));
       Frame (Hash, Candidate_Sources.Producer_Fingerprint (Source));

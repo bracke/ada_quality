@@ -52,7 +52,6 @@ is
    --  checkout authoritative; a generated executable in the original tree is not required.
    Release_Checker : constant String := To_String (Release_Info.Executable);
    Test_Manifest : constant String := Project_Tools.Files.Join (Root, "tests/alire.toml");
-   Coverage_File : constant String := Project_Tools.Files.Join (Root, "coverage/gcov-summary.txt");
    Before        : constant String := Source_Fingerprint (Root);
    Dependency_Run, Build_Run, Validation_Run, Warning_Run, Test_Dependency_Run,
      Test_Build_Run, Test_Run_1, Test_Run_2, Toolchain_Run : Ada_Quality.Execution.Run_Result;
@@ -349,7 +348,60 @@ is
 
    end Measure_Tests;
 
+   --  Run the project's complete instrumented suite in the private candidate build.
+   --  Keep the original export and its coverage artifacts intact. Both TST-03
+   --  and the release checker must see the same newly generated evidence.
+   Refreshing : Boolean := False;
+   Coverage_Run : Ada_Quality.Execution.Run_Result;
+   type Output_Kind is (Reports, Objects, Binaries);
+   function Output_Path (Kind : Output_Kind) return String is
+     (To_String (Execution_Root) &
+      (case Kind is
+          when Reports => "/coverage",
+          when Objects => "/tests/cov-obj",
+          when Binaries => "/tests/cov-bin"));
+
+   procedure Refresh_Coverage is
+      Build : constant String := To_String (Execution_Root);
+      Driver : constant String := Build & "/tests/bin/aqs_coverage";
+   begin
+      if not Has_Candidate or else not Coverage_Evidence_Enabled
+        or else Test_Run_1.Status /= Ada_Quality.Execution.Completed or else Test_Run_1.Exit_Code /= 0
+        or else not Project_Tools.Files.File_Exists (Context & "/tests/src/aqs_coverage.adb")
+        or else not Project_Tools.Files.File_Exists (Root & "/tests/src/aqs_coverage.adb")
+        or else not Project_Tools.Files.File_Exists (Root & "/tests/coverage.gpr")
+      then
+         return;
+      end if;
+      Candidate_Sources.Verify_Staged (Candidate, Build, Before_Tools => False);
+      for Kind in Output_Kind loop
+         if Ada.Directories.Exists (Output_Path (Kind)) then
+            Ada.Directories.Rename (Output_Path (Kind), Workspaces.Scratch_Path (Stage, "original-" & Kind'Image));
+         end if;
+      end loop;
+      Refreshing := True;
+      Coverage_Run := Execute ("candidate-coverage", Build, Driver, Project_Tools.Processes.No_Arguments);
+   end Refresh_Coverage;
+
+   procedure Restore_Outputs is
+   begin
+      for Kind in Output_Kind loop
+         declare
+            Saved : constant String := Workspaces.Scratch_Path (Stage, "original-" & Kind'Image);
+         begin
+            if Ada.Directories.Exists (Output_Path (Kind)) then
+               Ada.Directories.Rename (Output_Path (Kind), Workspaces.Scratch_Path (Stage, "measured-" & Kind'Image));
+            end if;
+            if Ada.Directories.Exists (Saved) then
+               Ada.Directories.Rename (Saved, Output_Path (Kind));
+            end if;
+         end;
+      end loop;
+   end Restore_Outputs;
+
    procedure Measure_Coverage is
+      Coverage_File : constant String := Project_Tools.Files.Join
+        ((if Refreshing then To_String (Execution_Root) else Root), "coverage/gcov-summary.txt");
    begin
       if not Coverage_Evidence_Enabled then
          Add (Blocked_Result
@@ -357,6 +409,10 @@ is
             "canonical coverage evidence remains unchanged until final publication"));
       elsif Test_Run_1.Status /= Ada_Quality.Execution.Completed or else Test_Run_1.Exit_Code /= 0 then
       Add (Blocked_Result (TST_03, "coverage prerequisite test execution did not pass", "requires TST-01"));
+   elsif Refreshing and then
+     (Coverage_Run.Status /= Ada_Quality.Execution.Completed or else Coverage_Run.Exit_Code /= 0)
+   then
+      Add (Blocked_Result (TST_03, "candidate coverage driver failed", To_String (Coverage_Run.Command)));
    elsif Project_Tools.Files.File_Exists (Coverage_File) then
       declare
          Covered_Text : constant String := Project_Tools.Files.Value_Of (Coverage_File, "covered");
@@ -744,11 +800,13 @@ is
 begin
    Measure_Build;
    Measure_Tests;
+   Refresh_Coverage;
    Measure_Coverage;
    Measure_Source;
    Measure_Documentation;
    Measure_Dependencies_And_Security;
    Measure_Release;
+   if Refreshing then Restore_Outputs; end if;
    Measure_Proof;
    Finalize_Assessment;
 
