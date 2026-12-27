@@ -399,21 +399,8 @@ is
       end loop;
    end Restore_Outputs;
 
-   procedure Measure_Coverage is
-      Coverage_File : constant String := Project_Tools.Files.Join
-        ((if Refreshing then To_String (Execution_Root) else Root), "coverage/gcov-summary.txt");
+   procedure Read_Coverage_Report (Coverage_File : String) is
    begin
-      if not Coverage_Evidence_Enabled then
-         Add (Blocked_Result
-           (TST_03, "coverage evidence disabled for coverage-driver self-assessment",
-            "canonical coverage evidence remains unchanged until final publication"));
-      elsif Test_Run_1.Status /= Ada_Quality.Execution.Completed or else Test_Run_1.Exit_Code /= 0 then
-      Add (Blocked_Result (TST_03, "coverage prerequisite test execution did not pass", "requires TST-01"));
-   elsif Refreshing and then
-     (Coverage_Run.Status /= Ada_Quality.Execution.Completed or else Coverage_Run.Exit_Code /= 0)
-   then
-      Add (Blocked_Result (TST_03, "candidate coverage driver failed", To_String (Coverage_Run.Command)));
-   elsif Project_Tools.Files.File_Exists (Coverage_File) then
       declare
          Covered_Text : constant String := Project_Tools.Files.Value_Of (Coverage_File, "covered");
          Total_Text   : constant String := Project_Tools.Files.Value_Of (Coverage_File, "total");
@@ -465,10 +452,28 @@ is
          when Constraint_Error =>
             Add (Blocked_Result (TST_03, "coverage evidence is malformed", Coverage_File));
       end;
-   else
-      Add (Blocked_Result (TST_03, "complete production coverage evidence unavailable",
-        "expected complete gcov inventory at " & Coverage_File));
-   end if;
+   end Read_Coverage_Report;
+
+   procedure Measure_Coverage is
+      Coverage_File : constant String := Project_Tools.Files.Join
+        ((if Refreshing then To_String (Execution_Root) else Root), "coverage/gcov-summary.txt");
+   begin
+      if not Coverage_Evidence_Enabled then
+         Add (Blocked_Result
+           (TST_03, "coverage evidence disabled for coverage-driver self-assessment",
+            "canonical coverage evidence remains unchanged until final publication"));
+      elsif Test_Run_1.Status /= Ada_Quality.Execution.Completed or else Test_Run_1.Exit_Code /= 0 then
+         Add (Blocked_Result (TST_03, "coverage prerequisite test execution did not pass", "requires TST-01"));
+      elsif Refreshing and then
+        (Coverage_Run.Status /= Ada_Quality.Execution.Completed or else Coverage_Run.Exit_Code /= 0)
+      then
+         Add (Blocked_Result (TST_03, "candidate coverage driver failed", To_String (Coverage_Run.Command)));
+      elsif Project_Tools.Files.File_Exists (Coverage_File) then
+         Read_Coverage_Report (Coverage_File);
+      else
+         Add (Blocked_Result (TST_03, "complete production coverage evidence unavailable",
+           "expected complete gcov inventory at " & Coverage_File));
+      end if;
 
    end Measure_Coverage;
 
