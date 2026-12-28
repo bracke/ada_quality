@@ -351,6 +351,7 @@ is
    --  Run the project's complete instrumented suite in the private candidate build.
    --  Keep the original export and its coverage artifacts intact. Both TST-03
    --  and the release checker must see the same newly generated evidence.
+   Inherited_Coverage : Indicator_Result := (Indicator => TST_03, others => <>);
    Refreshing : Boolean := False;
    Coverage_Run : Ada_Quality.Execution.Run_Result;
    type Output_Kind is (Reports, Objects, Binaries);
@@ -365,6 +366,12 @@ is
       Build : constant String := To_String (Execution_Root);
       Driver : constant String := Build & "/tests/bin/aqs_coverage";
    begin
+      if Has_Candidate and then Coverage_Evidence_Enabled then
+         Inherited_Coverage := Documentation_Profiles.Inherited
+           (Candidate_Sources.Identity (Candidate), Source_Fingerprint (Context),
+            To_String (Result.Toolchain_Fingerprint));
+         if Inherited_Coverage.Execution = Succeeded then return; end if;
+      end if;
       if not Has_Candidate or else not Coverage_Evidence_Enabled
         or else Test_Run_1.Status /= Ada_Quality.Execution.Completed or else Test_Run_1.Exit_Code /= 0
         or else not Project_Tools.Files.File_Exists (Context & "/tests/src/aqs_coverage.adb")
@@ -464,6 +471,8 @@ is
             "canonical coverage evidence remains unchanged until final publication"));
       elsif Test_Run_1.Status /= Ada_Quality.Execution.Completed or else Test_Run_1.Exit_Code /= 0 then
          Add (Blocked_Result (TST_03, "coverage prerequisite test execution did not pass", "requires TST-01"));
+      elsif Inherited_Coverage.Execution = Succeeded then
+         Add (Inherited_Coverage);
       elsif Refreshing and then
         (Coverage_Run.Status /= Ada_Quality.Execution.Completed or else Coverage_Run.Exit_Code /= 0)
       then

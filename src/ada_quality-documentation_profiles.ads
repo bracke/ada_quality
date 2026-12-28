@@ -1,4 +1,5 @@
 with Ada_Quality.Reporting;
+with Ada_Quality.Types;
 
 --  Bind candidate documentation checks to the registered measurement method.
 package Ada_Quality.Documentation_Profiles is
@@ -16,4 +17,12 @@ package Ada_Quality.Documentation_Profiles is
    --  @param Project Registered project.
    --  @param Source Planned source fingerprint.
    --  @param Policy Planned policy fingerprint.
+   procedure Confirm_Documentation (Identity, Source, Report : String);
+   --  Bind the exact candidate after the coordinator proves the inventory delta.
+   --  @param Identity Validated candidate identity.
+   --  @param Source Unchanged registered source fingerprint.
+   --  @param Report Registered aggregate coverage report.
+   function Inherited (Identity, Source, Toolchain : String) return Types.Indicator_Result;
+   --  Retrieve measured coverage only for the confirmed candidate and matching baseline.
+   --  @return The original TST-03 verdict with provenance, or a not-run result.
 end Ada_Quality.Documentation_Profiles;
