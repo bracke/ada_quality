@@ -34,6 +34,20 @@ declare
      "   when others => null;" & ASCII.LF &
      "end Example;" & ASCII.LF;
 begin
+   declare
+      function Valid (Plan, Output : String) return Boolean renames Ada_Quality.Release_Checkers.Complete_Acceptance;
+      Plan : constant String := "gate-plan-v1 acceptance compile run" & ASCII.LF;
+      Hash : constant String := [1 .. 64 => 'a'];
+      First : constant String := "gate-receipt-v1 acceptance compile " & Hash & ASCII.LF;
+      Last : constant String := "gate-receipt-v1 acceptance run " & Hash & ASCII.LF;
+   begin
+      Assert (Valid (Plan, First & "diagnostic" & ASCII.LF & Last), "complete acceptance receipts");
+      Assert (not Valid (Plan, Last & First) and then not Valid (Plan, First) and then
+              not Valid (Plan, First & First & Last) and then
+              not Valid (Plan, First & "gate-receipt-v1 feedback run " & Hash) and then
+              not Valid (Plan, First & "gate-receipt-v1 acceptance run a"),
+              "wrong receipt order, missing step, duplicate, scope and malformed digest");
+   end;
    Project_Tools.Files.Delete_Tree (Root);
    Ada.Directories.Create_Path (Root & "/src");
    Ada.Directories.Create_Path (Root & "/tests/src");
@@ -96,6 +110,25 @@ begin
    Project_Tools.Files.Write_Text_File
      (Root & "/config/example_config.ads", "package Example_Config is end Example_Config;" & ASCII.LF);
    Metrics := Ada_Quality.Checks.Analyze_Source (Root, Policy);
+   declare
+      use type Ada_Quality.Checks.Source_Analysis;
+      Extra : constant String := Root & "/src/cache_probe.adb";
+      Body_Text : constant String := "procedure Cache_Probe is begin null; end Cache_Probe;";
+      Warm : Ada_Quality.Checks.Source_Analysis;
+   begin
+      Assert (Metrics = Ada_Quality.Checks.Analyze_Source (Root, Policy),
+              "warm analysis must preserve every finding and metric");
+      Project_Tools.Files.Write_Text_File (Extra, Body_Text & ASCII.LF);
+      Warm := Ada_Quality.Checks.Analyze_Source (Root, Policy);
+      Assert (Warm.File_Count = Metrics.File_Count + 1 and then
+              Warm = Ada_Quality.Checks.Analyze_Source (Root, Policy), "added production unit is accounted");
+      Project_Tools.Files.Write_Text_File (Extra, Long_Line & ASCII.LF);
+      Assert (Ada_Quality.Checks.Analyze_Source (Root, Policy).Long_Lines = Warm.Long_Lines + 1,
+              "a changed body invalidates clean facts");
+      Ada.Directories.Delete_File (Extra);
+      Assert (Metrics = Ada_Quality.Checks.Analyze_Source (Root, Policy),
+              "a removed body leaves no findings or totals");
+   end;
    Assert (Metrics.File_Count = 5 and then Metrics.Spec_Count = 2 and then
      Metrics.Production_Files = 4 and then Metrics.Test_Files = 1 and then
      Metrics.Generated_Files = 1,

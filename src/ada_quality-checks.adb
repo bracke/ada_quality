@@ -1,3 +1,4 @@
+with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Calendar;
 with Ada.Calendar.Formatting;
 with Ada.Characters.Handling;
@@ -868,6 +869,48 @@ package body Ada_Quality.Checks is
       end loop;
       return (others => <>);
    end Find_Review_Waiver;
+
+   --  Only immutable, file-local facts are shared between scans in this
+   --  worker. Findings and their occurrence ordinals are always rebuilt.
+   package File_Facts is new Ada.Containers.Indefinite_Ordered_Maps (String, Source_Analysis);
+
+   protected Local_Facts is
+      procedure Suspend;
+      procedure Lookup (Key : String; Found, Sample : out Boolean; Item : out Source_Analysis);
+      procedure Store (Key : String; Item : Source_Analysis);
+   private
+      Entries : File_Facts.Map;
+      Hits : Natural range 0 .. 15 := 0;
+      Disabled : Boolean := False;
+   end Local_Facts;
+
+   protected body Local_Facts is
+      procedure Suspend is
+      begin
+         Disabled := True;
+         Entries.Clear;
+      end Suspend;
+
+      procedure Lookup (Key : String; Found, Sample : out Boolean; Item : out Source_Analysis) is
+         Position : constant File_Facts.Cursor := Entries.Find (Key);
+      begin
+         Found := File_Facts.Has_Element (Position);
+         Sample := Found and then Hits = 15;
+         if Found then
+            Hits := (Hits + 1) mod 16;
+            Item := File_Facts.Element (Position);
+         else
+            Item := (Findings => <>, others => 0);
+         end if;
+      end Lookup;
+
+      procedure Store (Key : String; Item : Source_Analysis) is
+      begin
+         if Disabled then return; end if;
+         if Entries.Length >= 8_192 then Entries.Delete_First; end if;
+         Entries.Include (Key, Item);
+      end Store;
+   end Local_Facts;
 
    procedure Scan_Source
      (Root            : String;

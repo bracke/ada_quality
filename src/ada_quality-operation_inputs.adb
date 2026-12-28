@@ -174,6 +174,7 @@ package body Ada_Quality.Operation_Inputs is
       CryptoLib.Hashes.Initialize_SHA256 (Hash);
       Frame (Hash, "ada-quality-assessment-profile-v1");
       Frame (Hash, "checks-assess-full-v1;coverage-evidence=true;workspace=isolated;environment=clean-v1");
+      Frame (Hash, Ada.Environment_Variables.Value ("ADA_QUALITY_ANALYSIS_MODE", "local-v1"));
       Frame (Hash, Policy.Render (Value));
       for Id in Types.Indicator_Id loop Frame (Hash, Types.Image (Id)); end loop;
       for Name of Names loop
@@ -209,7 +210,7 @@ package body Ada_Quality.Operation_Inputs is
          raise O.Invalid_Request with "candidate profile requires native producer evidence";
       end if;
       CryptoLib.Hashes.Initialize_SHA256 (Hash);
-      Frame (Hash, "ada-quality-candidate-assessment-profile-v3");
+      Frame (Hash, "ada-quality-candidate-assessment-profile-v4");
       Frame (Hash, Documentation_Profiles.Current'Image);
       Frame (Hash, Profile (Value));
       Frame (Hash, Candidate_Sources.Producer_Fingerprint (Source));

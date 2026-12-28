@@ -1,3 +1,5 @@
+with Ada.Environment_Variables;
+with GNAT.SHA256;
 separate (Ada_Quality.Checks)
 procedure Scan_Source
   (Root            : String;
@@ -6,6 +8,25 @@ procedure Scan_Source
    Policy          : Ada_Quality.Policy.Quality_Policy;
    Result          : out Source_Analysis)
 is
+   Allow_Reuse : constant Boolean :=
+     Ada.Environment_Variables.Value ("ADA_QUALITY_ANALYSIS_MODE", "local-v1") = "local-v1";
+   Profile : constant String := Ada_Quality.Policy.Render (Policy);
+
+   function Fact_Key (Path, Data : String) return String is
+      Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
+      procedure Frame (Value : String) is
+      begin
+         GNAT.SHA256.Update (Hash, Value'Length'Image & ":");
+         GNAT.SHA256.Update (Hash, Value);
+      end Frame;
+   begin
+      Frame ("ada-quality-local-v1");
+      Frame (Profile);
+      Frame (Path);
+      Frame (Data);
+      return GNAT.SHA256.Digest (Hash);
+   end Fact_Key;
+
    Total_Bytes : Ada.Directories.File_Size := 0;
 
    type Complexity_Frame is record
@@ -186,6 +207,9 @@ begin
          Is_Test    : constant Boolean :=
            Contains (Rel_Path, "/tests/") or else Contains (Rel_Path, "/test/");
          Data       : constant String := Ada_Quality.Bounded_Files.Read (Path, Maximum_File_Bytes);
+         Key : constant String := (if Allow_Reuse then Fact_Key (Rel_Path, Data) else "");
+         Item, Previous : Source_Analysis;
+         Cached, Sample : Boolean := False;
          Start      : Positive := 1;
          File_Lines : Natural := 0;
          File_Max_Complexity : Natural := 1;
@@ -210,7 +234,7 @@ begin
             Occurrences : Natural := 0;
             Key : Ada.Strings.Unbounded.Unbounded_String;
          begin
-            for Existing of Result.Findings loop
+            for Existing of Item.Findings loop
                if To_String (Existing.Fingerprint) = Candidate or else
                  Starts_With (To_String (Existing.Fingerprint), Candidate & "#")
                then
@@ -220,7 +244,7 @@ begin
             Key := To_Unbounded_String
               (Candidate & (if Occurrences = 0 then "" else
                  "#" & Ada.Strings.Fixed.Trim (Natural'Image (Occurrences + 1), Ada.Strings.Both)));
-            Result.Findings.Append
+            Item.Findings.Append
               (Finding'(Indicator => Indicator, Rule => To_Unbounded_String (Rule), Level => Level,
                Message => To_Unbounded_String (Message), Relative_Path => To_Unbounded_String (Rel),
                Line => Line, Fingerprint => Key));
@@ -349,7 +373,7 @@ begin
                                 (if Dot > Name'First then Name (Name'First .. Dot - 1) else Name);
                            begin
                               if Canonical (To_String (Unit_Name)) /= Canonical (Stem) then
-                                 Result.Naming_Errors := Result.Naming_Errors + 1;
+                                 Item.Naming_Errors := Item.Naming_Errors + 1;
                                  Note (SRC_02, "unit-file-name",
                                    "library unit name does not match its Ada source file", File_Lines);
                               end if;
@@ -360,27 +384,27 @@ begin
                end if;
             end if;
             if Line'Length > 120 then
-               Result.Long_Lines := Result.Long_Lines + 1;
+               Item.Long_Lines := Item.Long_Lines + 1;
                Note (SRC_01, "line-length", "source line exceeds 120 columns", File_Lines,
                  Context => Line);
             end if;
             if Contains (Line, Character'Val (9) & "") or else
               (Line'Length > 0 and then Line (Line'Last) = ' ')
             then
-               Result.Hygiene_Errors := Result.Hygiene_Errors + 1;
+               Item.Hygiene_Errors := Item.Hygiene_Errors + 1;
                Note (SRC_04, "source-hygiene", "tab or trailing whitespace", File_Lines,
                  Context => Line);
             end if;
             if Contains (Clean, "register_routine") or else Contains (Clean, ".add_test") then
-               Result.Test_Registrations := Result.Test_Registrations + 1;
+               Item.Test_Registrations := Item.Test_Registrations + 1;
             end if;
             if Matches (Secret_Pattern, Marked) then
-               Result.Secret_Matches := Result.Secret_Matches + 1;
+               Item.Secret_Matches := Item.Secret_Matches + 1;
                Note (SEC_01, "embedded-secret", "possible embedded credential assignment", File_Lines, High,
                  Context => Line);
             end if;
             if Ada_Quality.Source_Safety.Contains_Shell_Invocation (Line) then
-               Result.Unsafe_Processes := Result.Unsafe_Processes + 1;
+               Item.Unsafe_Processes := Item.Unsafe_Processes + 1;
                Note (SEC_02, "shell-execution", "shell-oriented process execution pattern", File_Lines, High,
                  Context => Line);
             end if;
@@ -402,100 +426,140 @@ begin
                end;
             end if;
          end Scan_Line;
-      begin
-         Result.File_Count := Result.File_Count + 1;
-         if Is_Test then
-            Result.Test_Files := Result.Test_Files + 1;
-         else
-            Result.Production_Files := Result.Production_Files + 1;
-         end if;
-         if Is_Spec and then not Is_Test then
-            Result.Spec_Count := Result.Spec_Count + 1;
-         end if;
-         if Name /= Lower (Name) then
-            Result.Naming_Errors := Result.Naming_Errors + 1;
-            Note (SRC_02, "file-name", "Ada source file name is not lowercase");
-         end if;
-         if Data'Length > 0 then
-            for J in Data'Range loop
-               if Data (J) = Ada.Characters.Latin_1.LF then
-                  if J > Start then Scan_Line (Data (Start .. J - 1)); else File_Lines := File_Lines + 1; end if;
-                  Start := J + 1;
-               end if;
-            end loop;
-            if Start <= Data'Last then Scan_Line (Data (Start .. Data'Last)); end if;
-         end if;
-         Result.Lines := Result.Lines + File_Lines;
-         if File_Lines > Policy.Maximum_Source_Lines then
-            declare
-               Size_Waiver : constant Review_Waiver :=
-                 Find_Review_Waiver (Data, "SRC-06", "file");
-            begin
-            if Size_Waiver.Valid then
-               Result.Review_Waivers := Result.Review_Waivers + 1;
-               Note
-                 (SRC_06, "review-waiver",
-                  "SRC-06 target=file owner=" & To_String (Size_Waiver.Owner) & " expires=" &
-                    To_String (Size_Waiver.Expires) & " justification=" &
-                    To_String (Size_Waiver.Justification), Level => Low);
-            else
-               Result.Oversized_Files := Result.Oversized_Files + 1;
-               if Size_Waiver.Found then
-                  Note
-                    (SRC_06, (if Size_Waiver.Expired then "expired-waiver" else "invalid-waiver"),
-                     "SRC-06 target=file waiver is " &
-                       (if Size_Waiver.Expired then "expired" else "malformed"), Level => Low);
-               end if;
-               Note (SRC_06, "source-size", "source file exceeds configured line limit");
-            end if;
-            end;
-         end if;
-         Measure_Complexity (Data, File_Max_Complexity, File_Max_Subprogram);
-         Result.Maximum_Complexity := Natural'Max (Result.Maximum_Complexity, File_Max_Complexity);
-         if File_Max_Complexity > Policy.Maximum_Complexity then
-            declare
-               Complexity_Waiver : constant Review_Waiver :=
-                 Find_Review_Waiver
-                   (Data, "SRC-03", To_String (File_Max_Subprogram));
-            begin
-            if Complexity_Waiver.Valid then
-               Result.Review_Waivers := Result.Review_Waivers + 1;
-               Note
-                 (SRC_03, "review-waiver",
-                  "SRC-03 target=" & To_String (File_Max_Subprogram) & " owner=" &
-                    To_String (Complexity_Waiver.Owner) & " expires=" &
-                    To_String (Complexity_Waiver.Expires) & " justification=" &
-                    To_String (Complexity_Waiver.Justification), Level => Low);
-            else
-               Result.Complexity_Violations := Result.Complexity_Violations + 1;
-               if Complexity_Waiver.Found then
-                  Note
-                    (SRC_03, (if Complexity_Waiver.Expired then "expired-waiver" else "invalid-waiver"),
-                     "SRC-03 target=" & To_String (File_Max_Subprogram) & " waiver is " &
-                       (if Complexity_Waiver.Expired then "expired" else "malformed"), Level => Low);
-               end if;
-               Note
-                 (SRC_03, "complexity",
-                  "source complexity exceeds configured limit in " & To_String (File_Max_Subprogram));
-            end if;
-            end;
-         end if;
-         if Is_Spec and then not Is_Test and then not Has_Docs then
-            Result.Undocumented_Specs := Result.Undocumented_Specs + 1;
-            Note (DOC_01, "public-documentation", "public specification has no documentation comment");
-         end if;
-         declare
-            procedure Visit_Handler (Line_Number : Positive; Source_Line : String) is
-            begin
-               if not Contains (Lower (Source_Line), "aq: audited exception boundary") then
-                  Result.Broad_Handlers := Result.Broad_Handlers + 1;
-                  Note (SRC_05, "broad-handler", "broad exception handler", Line_Number,
-                    Context => Source_Line);
-               end if;
-            end Visit_Handler;
+         procedure Measure_File is
          begin
-            Project_Tools.Ada_Source.Scan_Broad_Exception_Handlers (Path, Visit_Handler'Access);
-         end;
+            Item.File_Count := Item.File_Count + 1;
+            if Is_Test then
+               Item.Test_Files := Item.Test_Files + 1;
+            else
+               Item.Production_Files := Item.Production_Files + 1;
+            end if;
+            if Is_Spec and then not Is_Test then
+               Item.Spec_Count := Item.Spec_Count + 1;
+            end if;
+            if Name /= Lower (Name) then
+               Item.Naming_Errors := Item.Naming_Errors + 1;
+               Note (SRC_02, "file-name", "Ada source file name is not lowercase");
+            end if;
+            if Data'Length > 0 then
+               for J in Data'Range loop
+                  if Data (J) = Ada.Characters.Latin_1.LF then
+                     if J > Start then Scan_Line (Data (Start .. J - 1)); else File_Lines := File_Lines + 1; end if;
+                     Start := J + 1;
+                  end if;
+               end loop;
+               if Start <= Data'Last then Scan_Line (Data (Start .. Data'Last)); end if;
+            end if;
+            Item.Lines := Item.Lines + File_Lines;
+            if File_Lines > Policy.Maximum_Source_Lines then
+               declare
+                  Size_Waiver : constant Review_Waiver :=
+                    Find_Review_Waiver (Data, "SRC-06", "file");
+               begin
+               if Size_Waiver.Valid then
+                  Item.Review_Waivers := Item.Review_Waivers + 1;
+                  Note
+                    (SRC_06, "review-waiver",
+                     "SRC-06 target=file owner=" & To_String (Size_Waiver.Owner) & " expires=" &
+                       To_String (Size_Waiver.Expires) & " justification=" &
+                       To_String (Size_Waiver.Justification), Level => Low);
+               else
+                  Item.Oversized_Files := Item.Oversized_Files + 1;
+                  if Size_Waiver.Found then
+                     Note
+                       (SRC_06, (if Size_Waiver.Expired then "expired-waiver" else "invalid-waiver"),
+                        "SRC-06 target=file waiver is " &
+                          (if Size_Waiver.Expired then "expired" else "malformed"), Level => Low);
+                  end if;
+                  Note (SRC_06, "source-size", "source file exceeds configured line limit");
+               end if;
+               end;
+            end if;
+            Measure_Complexity (Data, File_Max_Complexity, File_Max_Subprogram);
+            Item.Maximum_Complexity := Natural'Max (Item.Maximum_Complexity, File_Max_Complexity);
+            if File_Max_Complexity > Policy.Maximum_Complexity then
+               declare
+                  Complexity_Waiver : constant Review_Waiver :=
+                    Find_Review_Waiver
+                      (Data, "SRC-03", To_String (File_Max_Subprogram));
+               begin
+               if Complexity_Waiver.Valid then
+                  Item.Review_Waivers := Item.Review_Waivers + 1;
+                  Note
+                    (SRC_03, "review-waiver",
+                     "SRC-03 target=" & To_String (File_Max_Subprogram) & " owner=" &
+                       To_String (Complexity_Waiver.Owner) & " expires=" &
+                       To_String (Complexity_Waiver.Expires) & " justification=" &
+                       To_String (Complexity_Waiver.Justification), Level => Low);
+               else
+                  Item.Complexity_Violations := Item.Complexity_Violations + 1;
+                  if Complexity_Waiver.Found then
+                     Note
+                       (SRC_03, (if Complexity_Waiver.Expired then "expired-waiver" else "invalid-waiver"),
+                        "SRC-03 target=" & To_String (File_Max_Subprogram) & " waiver is " &
+                          (if Complexity_Waiver.Expired then "expired" else "malformed"), Level => Low);
+                  end if;
+                  Note
+                    (SRC_03, "complexity",
+                     "source complexity exceeds configured limit in " & To_String (File_Max_Subprogram));
+               end if;
+               end;
+            end if;
+            if Is_Spec and then not Is_Test and then not Has_Docs then
+               Item.Undocumented_Specs := Item.Undocumented_Specs + 1;
+               Note (DOC_01, "public-documentation", "public specification has no documentation comment");
+            end if;
+            declare
+               procedure Visit_Handler (Line_Number : Positive; Source_Line : String) is
+               begin
+                  if not Contains (Lower (Source_Line), "aq: audited exception boundary") then
+                     Item.Broad_Handlers := Item.Broad_Handlers + 1;
+                     Note (SRC_05, "broad-handler", "broad exception handler", Line_Number,
+                       Context => Source_Line);
+                  end if;
+               end Visit_Handler;
+            begin
+               Project_Tools.Ada_Source.Scan_Broad_Exception_Handlers (Path, Visit_Handler'Access);
+            end;
+         end Measure_File;
+      begin
+         if Allow_Reuse then
+            Local_Facts.Lookup (Key, Cached, Sample, Previous);
+         end if;
+         if Cached and then not Sample then
+            Item := Previous;
+         else
+            Measure_File;
+            if Sample and then Previous /= Item then
+               --  Reconstruct this entire scan without any earlier hits.
+               Local_Facts.Suspend;
+               Scan_Source (Root, Files, Count_Generated, Policy, Result);
+               return;
+            elsif Allow_Reuse and then not Cached and then Item.Findings.Is_Empty
+              and then not Contains (Data, "AQ-WAIVER")
+              and then Ada_Quality.Bounded_Files.Read (Path, Maximum_File_Bytes) = Data
+            then
+               Local_Facts.Store (Key, Item);
+            end if;
+         end if;
+         Result.File_Count := Result.File_Count + Item.File_Count;
+         Result.Production_Files := Result.Production_Files + Item.Production_Files;
+         Result.Test_Files := Result.Test_Files + Item.Test_Files;
+         Result.Spec_Count := Result.Spec_Count + Item.Spec_Count;
+         Result.Lines := Result.Lines + Item.Lines;
+         Result.Long_Lines := Result.Long_Lines + Item.Long_Lines;
+         Result.Hygiene_Errors := Result.Hygiene_Errors + Item.Hygiene_Errors;
+         Result.Naming_Errors := Result.Naming_Errors + Item.Naming_Errors;
+         Result.Oversized_Files := Result.Oversized_Files + Item.Oversized_Files;
+         Result.Undocumented_Specs := Result.Undocumented_Specs + Item.Undocumented_Specs;
+         Result.Broad_Handlers := Result.Broad_Handlers + Item.Broad_Handlers;
+         Result.Complexity_Violations := Result.Complexity_Violations + Item.Complexity_Violations;
+         Result.Review_Waivers := Result.Review_Waivers + Item.Review_Waivers;
+         Result.Secret_Matches := Result.Secret_Matches + Item.Secret_Matches;
+         Result.Unsafe_Processes := Result.Unsafe_Processes + Item.Unsafe_Processes;
+         Result.Test_Registrations := Result.Test_Registrations + Item.Test_Registrations;
+         Result.Maximum_Complexity := Natural'Max (Result.Maximum_Complexity, Item.Maximum_Complexity);
+         Result.Findings.Append_Vector (Item.Findings);
       end;
    end loop;
 end Scan_Source;

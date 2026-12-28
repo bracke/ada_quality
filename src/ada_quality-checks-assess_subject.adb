@@ -157,6 +157,9 @@ is
       end loop;
    end Measure_Warnings;
 
+   function Rejected (Run : Ada_Quality.Execution.Run_Result) return Boolean is
+     (Has_Candidate and then Run.Status = Ada_Quality.Execution.Completed and then Run.Exit_Code /= 0);
+
    procedure Measure_Build is
    begin
    Result.Project_Id := Project_Id;
@@ -210,13 +213,15 @@ is
       Build_Run := Execute
         ("alire-build", To_String (Execution_Root), Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
          Args ([Project_Tools.Processes.Argument ("build")]));
-      Validation_Run := Execute
-        ("alire-validation-build", To_String (Execution_Root),
-         Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
-         Args ([Project_Tools.Processes.Argument ("build"),
-         Project_Tools.Processes.Argument ("--validation"), Project_Tools.Processes.Argument ("--"),
-         Project_Tools.Processes.Argument ("-f")]));
-      Measure_Warnings;
+      if not Rejected (Build_Run) then
+         Validation_Run := Execute
+           ("alire-validation-build", To_String (Execution_Root),
+            Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
+            Args ([Project_Tools.Processes.Argument ("build"),
+            Project_Tools.Processes.Argument ("--validation"), Project_Tools.Processes.Argument ("--"),
+            Project_Tools.Processes.Argument ("-f")]));
+         Measure_Warnings;
+      end if;
       Toolchain_Run := Execute
         ("gnat-toolchain", To_String (Execution_Root), Ada_Quality.Tools.Program (Ada_Quality.Tools.Alire),
          Args ([Project_Tools.Processes.Argument ("exec"),
@@ -227,8 +232,13 @@ is
            (Toolchain_Fingerprint (To_String (Toolchain_Run.Output)));
       end if;
       Add (Tool_Result (BLD_01, Build_Run, "project builds", "project build failed"));
-      Add (Tool_Result (BLD_02, Validation_Run, "validation build passes", "validation build failed"));
-      Add (Tool_Result (BLD_03, Warning_Run, "compiler warnings gate passes", "compiler warnings gate failed"));
+      if Rejected (Build_Run) then
+         Add (Blocked_Result (BLD_02, "validation unrun after candidate failure", "requires BLD-01"));
+         Add (Blocked_Result (BLD_03, "warnings unrun after candidate failure", "requires BLD-01"));
+      else
+         Add (Tool_Result (BLD_02, Validation_Run, "validation build passes", "validation build failed"));
+         Add (Tool_Result (BLD_03, Warning_Run, "compiler warnings gate passes", "compiler warnings gate failed"));
+      end if;
       Add
         (Inspected_Output_Result
            (BLD_04, Toolchain_Run, Toolchain_Identified (Toolchain_Run),
@@ -292,7 +302,13 @@ is
             end;
       end State_After_Run;
    begin
-   if Project_Tools.Files.File_Exists (Test_Manifest) and then
+   if Rejected (Build_Run) or else Rejected (Validation_Run) then
+      Add (Blocked_Result (TST_01, "tests unrun after candidate failure", "requires BLD-01 and BLD-02"));
+      Add (Integer_Result (Metrics.Test_Registrations > 0, TST_02,
+        "registered tests found", "no AUnit registrations found", "Register_Routine scan",
+        Metrics.Test_Registrations));
+      Add (Blocked_Result (TST_04, "determinism unrun after candidate failure", "requires TST-01"));
+   elsif Project_Tools.Files.File_Exists (Test_Manifest) and then
      Build_Run.Status = Ada_Quality.Execution.Completed and then Build_Run.Exit_Code = 0
    then
       Test_Dependency_Run := Execute
@@ -318,9 +334,11 @@ is
          --  The restored tree is independent. Release the snapshot before the
          --  second test run, documentation and release builds need the space.
          Project_Tools.Files.Delete_Tree (Baseline_Directory);
-         Test_Run_2 := Execute
-           ("aunit-second", Test_Directory, Test_Binary, Project_Tools.Processes.No_Arguments);
-         Test_Artifact_2 := State_After_Run;
+         if not Rejected (Test_Run_1) then
+            Test_Run_2 := Execute
+              ("aunit-second", Test_Directory, Test_Binary, Project_Tools.Processes.No_Arguments);
+            Test_Artifact_2 := State_After_Run;
+         end if;
          Add (Tool_Result (TST_01, Test_Run_1, "AUnit suite passes", "AUnit suite failed"));
       else
          Test_Run_1 := Test_Build_Run;
@@ -330,7 +348,9 @@ is
       Add (Integer_Result (Metrics.Test_Registrations > 0, TST_02,
         "registered tests found", "no AUnit registrations found", "Register_Routine scan",
         Metrics.Test_Registrations));
-      if Length (Artifact_Error) > 0 then
+      if Rejected (Test_Run_1) then
+         Add (Blocked_Result (TST_04, "determinism unrun after candidate failure", "requires TST-01"));
+      elsif Length (Artifact_Error) > 0 then
          Add (Blocked_Result (TST_04, "project artifacts could not be fingerprinted", To_String (Artifact_Error)));
       elsif Test_Run_1.Truncated or else Test_Run_2.Truncated then
          Add
@@ -366,6 +386,7 @@ is
       Build : constant String := To_String (Execution_Root);
       Driver : constant String := Build & "/tests/bin/aqs_coverage";
    begin
+      if Rejected (Test_Run_2) then return; end if;
       if Has_Candidate and then Coverage_Evidence_Enabled then
          Inherited_Coverage := Documentation_Profiles.Inherited
            (Candidate_Sources.Identity (Candidate), Source_Fingerprint (Context),
@@ -469,6 +490,8 @@ is
          Add (Blocked_Result
            (TST_03, "coverage evidence disabled for coverage-driver self-assessment",
             "canonical coverage evidence remains unchanged until final publication"));
+      elsif Rejected (Test_Run_2) then
+         Add (Blocked_Result (TST_03, "coverage unrun after candidate failure", "requires TST-04"));
       elsif Test_Run_1.Status /= Ada_Quality.Execution.Completed or else Test_Run_1.Exit_Code /= 0 then
          Add (Blocked_Result (TST_03, "coverage prerequisite test execution did not pass", "requires TST-01"));
       elsif Inherited_Coverage.Execution = Succeeded then
@@ -680,7 +703,12 @@ is
 
    procedure Measure_Release is
    begin
-   if Release_Checker'Length > 0 then
+   if Rejected (Build_Run) or else Rejected (Validation_Run) or else
+     Rejected (Test_Run_1) or else Rejected (Test_Run_2)
+   then
+      Add (Blocked_Result
+        (REL_01, "release unrun after candidate failure", "requires BLD-01, BLD-02, TST-01 and TST-04"));
+   elsif Release_Checker'Length > 0 then
       declare
          Staged_Checker : constant String := Project_Tools.Files.Join
            (To_String (Execution_Root), Relative (Root, Release_Checker));
@@ -689,12 +717,27 @@ is
             else Project_Tools.Files.Join
               (To_String (Execution_Root), Relative (Root, Release_Project)));
          Result_Recorded : Boolean := False;
+         Gate_Plan : Ada_Quality.Execution.Run_Result;
+         Versioned : constant Boolean := Has_Candidate and then Release_Project'Length > 0
+           and then Relative (Root, Release_Project) = "tools/model_runner_check_all.gpr"
+           and then Project_Tools.Files.File_Exists (Root & "/tools/src/check_all.adb")
+           and then Contains
+             (Ada_Quality.Bounded_Files.Read (Root & "/tools/src/check_all.adb", Maximum_File_Bytes),
+              "gate-plan-v1");
       begin
          Build_Release_Checker (Staged_Project, Staged_Checker, Result_Recorded);
-         if Project_Tools.Files.File_Exists (Staged_Checker) then
+         if not Result_Recorded and then Project_Tools.Files.File_Exists (Staged_Checker) then
+            if Versioned then
+               Gate_Plan := Execute
+                 ("acceptance-plan", To_String (Execution_Root), Staged_Checker,
+                  Args ([Project_Tools.Processes.Argument ("--assessment"),
+                         Project_Tools.Processes.Argument ("--plan")]));
+            end if;
             Release_Run := Execute
               ("release-checker", To_String (Execution_Root), Staged_Checker,
-               Project_Tools.Processes.No_Arguments);
+               (if Versioned
+                then Args ([1 => Project_Tools.Processes.Argument ("--assessment")])
+                else Project_Tools.Processes.No_Arguments));
             --  During coverage generation only, the staged release checker
             --  reserves exit 2 for the canonical evidence that this run is
             --  replacing. Normalize that bootstrap state so first and later
@@ -706,7 +749,17 @@ is
                   then 0
                   else Release_Run.Exit_Code);
             end if;
-            Add (Tool_Result (REL_01, Release_Run, "release checker passes", "release checker failed"));
+            if Versioned and then Release_Run.Status = Ada_Quality.Execution.Completed and then
+              Release_Run.Exit_Code = 0 and then
+              (Gate_Plan.Status /= Ada_Quality.Execution.Completed or else Gate_Plan.Exit_Code /= 0
+               or else Gate_Plan.Truncated or else Release_Run.Truncated or else
+               not Ada_Quality.Release_Checkers.Complete_Acceptance
+                 (To_String (Gate_Plan.Output), To_String (Release_Run.Output)))
+            then
+               Add (Blocked_Result (REL_01, "incomplete acceptance receipts", Staged_Checker));
+            else
+               Add (Tool_Result (REL_01, Release_Run, "release checker passes", "release checker failed"));
+            end if;
          elsif not Result_Recorded then
             Add (Violated
               (REL_01, "release checker build did not produce its declared executable", Staged_Checker));
