@@ -1,12 +1,13 @@
+with Ada.Command_Line;
 separate (Ada_Quality_Test_Suite)
 --  AQ-WAIVER: SRC-03 target=run_execution_test owner=core expires=2027-11-21 justification=one-component-fixture-matrix
 procedure Run_Execution_Test is
 begin
 declare
    Hostile_Root : constant String := Fixture_Root & "/ada quality ; hostile";
-   Signal_Path  : constant String := Hostile_Root & "/signal fixture.sh";
-   Exit_124_Path : constant String := Hostile_Root & "/exit 124 fixture.sh";
-   Process_Tree_Path : constant String := Hostile_Root & "/process tree fixture.sh";
+   Signal_Path  : constant String := Hostile_Root & "/signal fixture";
+   Exit_124_Path : constant String := Hostile_Root & "/exit 124 fixture";
+   Process_Tree_Path : constant String := Hostile_Root & "/process tree fixture";
    Descendant_Path : constant String := Hostile_Root & "/descendant.pid";
    Loud_Text : constant String := "0123456789warning: late diagnostic";
    Slow : constant Ada_Quality.Execution.Run_Result :=
@@ -83,19 +84,14 @@ declare
 begin
    Project_Tools.Files.Delete_Tree (Hostile_Root);
    Ada.Directories.Create_Path (Hostile_Root);
-   Project_Tools.Files.Write_Text_File
-     (Signal_Path,
-      "#!/bin/sh" & ASCII.LF & "printf 'stderr-evidence\n' >&2" & ASCII.LF &
-      "kill -TERM $$" & ASCII.LF);
-   Project_Tools.Files.Write_Text_File
-     (Exit_124_Path, "#!/bin/sh" & ASCII.LF & "exit 124" & ASCII.LF);
-   Project_Tools.Files.Write_Text_File
-     (Process_Tree_Path,
-      "#!/bin/sh" & ASCII.LF &
-      "(trap '' TERM; exec sleep 30) &" & ASCII.LF &
-      "child=$!" & ASCII.LF &
-      "printf '%s\n' ""$child"" > descendant.pid" & ASCII.LF &
-      "wait ""$child""" & ASCII.LF);
+   declare
+      Helper : constant String := Ada.Directories.Containing_Directory
+        (Ada.Directories.Full_Name (Ada.Command_Line.Command_Name)) & "/execution_fixture";
+   begin
+      Ada.Directories.Copy_File (Helper, Signal_Path);
+      Ada.Directories.Copy_File (Helper, Exit_124_Path);
+      Ada.Directories.Copy_File (Helper, Process_Tree_Path);
+   end;
    declare
       Chmod : constant Ada_Quality.Execution.Run_Result :=
         Ada_Quality.Execution.Run

@@ -40,4 +40,10 @@ regexp = "*"
 
 [[actions]]
 type = "test"
-command = ["sh", "-c", "cd tests && alr build && alr exec -- ./bin/ada_quality_tests"]
+directory = "tests"
+command = ["alr", "build"]
+
+[[actions]]
+type = "test"
+directory = "tests"
+command = ["alr", "exec", "--", "./bin/ada_quality_tests"]

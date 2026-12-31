@@ -1,5 +1,11 @@
 # Contributing
 
+**Test fixtures**
+
+Build the full test project so `execution_fixture` sits beside
+`ada_quality_tests`. The execution test copies it to paths with spaces to
+exercise stderr capture, signals, exit status 124 and descendant cleanup.
+
 Contributions should be small, reviewable, and backed by tests. Open an issue
 before making a large behavioral or persistence-format change.
 

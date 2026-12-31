@@ -1,0 +1,11 @@
+with "project_tools";
+project Quality_Release is
+   for Source_Dirs use (".", "../config");
+   for Main use ("quality_release.adb");
+   for Object_Dir use "../obj/packaging";
+   for Exec_Dir use "../bin";
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnatyM120");
+   end Compiler;
+end Quality_Release;

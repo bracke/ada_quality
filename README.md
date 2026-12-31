@@ -13,6 +13,9 @@ output is bounded, and the source fingerprint is checked after each full assessm
 
 ## Build and test
 
+Run `alr test` from the repository root. Alire builds and runs the compiled
+test suite in `tests` using two separate actions.
+
 ```sh
 alr build
 (cd tests && alr build && alr exec -- ./bin/ada_quality_tests)
@@ -92,5 +95,20 @@ See [`docs/CLI.md`](docs/CLI.md), [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md), an
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for operational details. Development and disclosure guidance is in
 [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`SECURITY.md`](SECURITY.md).
 
-`make install` installs the binary, manpage, JSON schemas, and generated Bash, Zsh, and Fish completions.
-`make package` creates a self-contained binary archive under `dist/`.
+## Installation and packaging
+
+Build with `alr -n build`. Run `alr -n test` and `./bin/check_all` for the
+test and release checks. Build the installer from the same checkout.
+
+```sh
+alr exec -- gprbuild -P tools/quality_release.gpr
+./bin/quality_release print-version
+./bin/quality_release package
+```
+
+The archive and staging directory are under `dist/`. Use
+`./bin/quality_release clean-package` to remove this version's output.
+`./bin/quality_release install` installs the binary, manpage, JSON schemas,
+and generated Bash, Zsh and Fish completions. Set `PREFIX` (default
+`/usr/local`) and `DESTDIR` in the environment to stage the installation.
+Use the same settings for `./bin/quality_release uninstall`.

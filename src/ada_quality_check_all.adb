@@ -66,7 +66,8 @@ begin
    Check.Require_File ("CHANGELOG.md");
    Check.Require_File ("CONTRIBUTING.md");
    Check.Require_File ("SECURITY.md");
-   Check.Require_File ("Makefile");
+   Check.Require_File ("tools/quality_release.gpr");
+   Check.Require_File ("tools/quality_release.adb");
    Check.Require_File ("LICENSE");
    Check.Require_File ("docs/ARCHITECTURE.md");
    Check.Require_File ("docs/DATABASE.md");

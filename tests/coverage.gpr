@@ -16,6 +16,7 @@ project Coverage is
    for Object_Dir use Coverage_Root & "/obj";
    for Exec_Dir use Coverage_Root & "/bin";
    for Main use ("ada_quality_tests.adb", "ada_quality_cli.adb", "ada_quality_check_all.adb",
+                 "execution_fixture.adb",
                  "candidate_owner_fixture.adb", "candidate_assessment_probe.adb", "snapshot_quiescence_tests.adb");
    for Create_Missing_Dirs use "True";
 
