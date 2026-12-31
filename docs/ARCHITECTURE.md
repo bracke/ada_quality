@@ -47,13 +47,12 @@ GNAT runtime's spawn/monitor/close boundary across concurrent callers. Persisted
 the resolved executable and a redacted, single-line argument-shape summary. External tools run without an open database
 transaction.
 
-Security-sensitive artifact and lock descriptors are opened through the small `ada_quality_posix_shim.c` boundary. All
-direct libc imports, including process signalling and private temporary-directory creation, are declared by the
-typed `Ada_Quality.POSIX` boundary rather than scattered through domain units. The
-shim obtains flags and file-kind definitions from the host headers, applies close-on-exec explicitly, traverses
-staging directories through descriptors, and keeps platform ABI constants and procfs paths out of Ada code.
-`Ada_Quality.POSIX` also owns descriptor invalidation: checked closes report failure while exception cleanup uses the
-idempotent best-effort close, preventing double-close and keeping raw descriptor lifetime rules out of signing code.
+Security-sensitive artifacts, trust stores and locks are opened through Hostkit, which owns every host call: no unit
+here imports libc or carries a platform constant. `Hostkit.Held_Entries` opens without following a link, says what was
+opened and looks each entry up in the directory held; `Hostkit.Private_Paths` creates private files and temporary
+directories; `Hostkit.Locks` and `Hostkit.Signals` hold the coverage lock and end process groups.
+`Ada_Quality.Descriptor_IO` reads and writes memory in place, so private key material is not copied on the way.
+Checked closes report failure while exception cleanup uses the idempotent best-effort close, preventing double-close.
 Key and signature metadata is read once from no-follow descriptors, classified after opening, and rejected above the
 dedicated metadata-size limit; staged signature sidecars use the same bound. Artifact kind and content are likewise
 bound to one descriptor before hashing, including backup manifests opened relative to their directory descriptor.

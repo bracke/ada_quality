@@ -4,21 +4,17 @@ function Add_Trusted_Key (Store, Public_Key_Path : String) return String is
    Public : Key_Array;
 
    function Existing_Content_Matches (Name : String) return Boolean is
-      Directory_FD : Interfaces.C.int := -1;
-      Key_FD       : Interfaces.C.int := -1;
+      Directory_FD : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
+      Key_FD       : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
+      Kind         : Hostkit.Held_Entries.Entry_Kind;
    begin
-      Directory_FD := Open_Directory_Nofollow (Interfaces.C.To_C (Store));
-      if Directory_FD < 0 then
-         raise Signing_Error with "cannot open trust store securely: " & Store;
-      end if;
-      Key_FD := Open_Child_Nofollow
-        (Directory_FD, Interfaces.C.To_C (Name));
-      if Key_FD < 0 then
+      Directory_FD := Open_Store (Store);
+      if not Hostkit.Held_Entries.Open_In (Directory_FD, Name, Key_FD, Kind) then
          if not Close_Succeeded (Directory_FD) then
             raise Signing_Error with "cannot close trust store securely: " & Store;
          end if;
          return False;
-      elsif Descriptor_Kind (Key_FD) /= 1 then
+      elsif Kind /= Hostkit.Held_Entries.Regular_File then
          raise Signing_Error with "trusted key destination is not an ordinary file: " & Name;
       end if;
       declare

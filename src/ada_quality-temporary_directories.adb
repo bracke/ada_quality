@@ -1,18 +1,15 @@
 with Ada.Characters.Handling;
-with Ada.Directories;
+with Hostkit.Directory_Write_Access;
 with Hostkit.FS;
+with Hostkit.Private_Paths;
 with Ada.Strings.Fixed;
 with GNAT.OS_Lib;
-with Interfaces.C;
 with Project_Tools.Files;
-with Ada_Quality.POSIX;
 
 package body Ada_Quality.Temporary_Directories is
    use Ada.Strings.Unbounded;
-   use type Interfaces.C.int;
 
    Maximum_Prefix_Length : constant Positive := 48;
-   Already_Exists        : constant Integer := 17;
 
    protected Suffixes is
       procedure Next (Value : out Natural);
@@ -58,11 +55,7 @@ package body Ada_Quality.Temporary_Directories is
       if Outcome = Hostkit.FS.Tree_Delete_Unsupported then
          Project_Tools.Files.Delete_Tree (Target);
       elsif Outcome = Hostkit.FS.Tree_Delete_Failed then
-         if Error = Permission_Denied and then
-           Ada_Quality.POSIX.Repair_Scratch
-             (Interfaces.C.To_C (Ada.Directories.Containing_Directory (Target)),
-              Interfaces.C.To_C (Ada.Directories.Simple_Name (Target))) = 0
-         then
+         if Error = Permission_Denied and then Hostkit.Directory_Write_Access.Grant_Tree (Target) then
             if Hostkit.FS.Delete_Tree_No_Follow (Target) = Hostkit.FS.Tree_Deleted then
                return;
             end if;
@@ -104,26 +97,21 @@ package body Ada_Quality.Temporary_Directories is
             Candidate : constant String := Project_Tools.Files.Join
               (Project_Tools.Files.Temp_Dir,
                Safe_Prefix (Prefix) & "-" & Trimmed (Process) & "-" & Trimmed (Integer (Suffix)));
-            Status : Interfaces.C.int;
-            Error  : Integer;
          begin
-            --  mkdir applies the private mode as part of the atomic creation operation;
-            --  there is no interval in which another user can enter the directory.
-            Status := Ada_Quality.POSIX.Make_Directory
-              (Interfaces.C.To_C (Candidate), Interfaces.C.unsigned (8#700#));
-            if Status = 0 then
-               Item.Directory := To_Unbounded_String (Candidate);
-               Item.Active := True;
-               return;
-            else
-               Error := GNAT.OS_Lib.Errno;
-               if Error /= Already_Exists then
+            --  The directory is private from its creation; there is no
+            --  interval in which another user can enter it.
+            case Hostkit.Private_Paths.Create_Directory (Candidate) is
+               when Hostkit.Private_Paths.Created =>
+                  Item.Directory := To_Unbounded_String (Candidate);
+                  Item.Active := True;
+                  return;
+               when Hostkit.Private_Paths.Already_Exists =>
+                  null;
+               when Hostkit.Private_Paths.Create_Error =>
                   raise Temporary_Directory_Error with
                     "could not create private temporary directory: " &
-                    GNAT.OS_Lib.Errno_Message
-                      (Err => Error, Default => "filesystem error");
-               end if;
-            end if;
+                    GNAT.OS_Lib.Errno_Message (Default => "filesystem error");
+            end case;
          end;
       end loop;
       raise Temporary_Directory_Error with "could not allocate a unique temporary directory";

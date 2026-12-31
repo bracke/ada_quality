@@ -6,18 +6,16 @@ with Ada.Real_Time;
 with Ada.Strings.Fixed;
 with GNAT.Expect;
 with GNAT.OS_Lib;
+with Hostkit.Signals;
 with Interfaces;
-with Interfaces.C;
 with System;
 with Ada.Unchecked_Conversion;
-with Ada_Quality.POSIX;
 
 package body Ada_Quality.Execution is
    use Ada.Strings.Unbounded;
    use Project_Tools.Processes;
    use type GNAT.Expect.Expect_Match;
    use type GNAT.Expect.Process_Id;
-   use type Interfaces.C.int;
    use type Interfaces.Unsigned_64;
    use type Ada.Real_Time.Time;
    use type Ada.Real_Time.Time_Span;
@@ -213,18 +211,15 @@ package body Ada_Quality.Execution is
       Process_Deadline : Ada.Real_Time.Time := Ada.Real_Time.Time_First;
 
       procedure Signal_Process_Group
-        (Signal : Positive; Fallback_To_Child : Boolean := False)
+        (Signal : Hostkit.Signals.Signal; Fallback_To_Child : Boolean := False)
       is
          Pid    : constant GNAT.Expect.Process_Id := GNAT.Expect.Get_Pid (Descriptor);
-         Status : Interfaces.C.int;
       begin
          if Pid <= GNAT.Expect.Null_Pid then
             raise GNAT.Expect.Invalid_Process;
          end if;
-         Status := Ada_Quality.POSIX.Signal_Process
-           (-Interfaces.C.int (Pid), Interfaces.C.int (Signal));
-         if Status /= 0 and then Fallback_To_Child then
-            GNAT.Expect.Send_Signal (Descriptor, Signal);
+         if not Hostkit.Signals.Send_To_Group (Integer (Pid), Signal) and then Fallback_To_Child then
+            GNAT.Expect.Send_Signal (Descriptor, Hostkit.Signals.Number (Signal));
          end if;
       end Signal_Process_Group;
 
@@ -257,7 +252,7 @@ package body Ada_Quality.Execution is
       begin
          if Spawned then
             begin
-               Signal_Process_Group (9, Fallback_To_Child => True);
+               Signal_Process_Group (Hostkit.Signals.Signal_Kill, Fallback_To_Child => True);
             exception
                when others =>  --  Preserve the original monitoring failure.
                   null;
@@ -355,20 +350,20 @@ package body Ada_Quality.Execution is
             Kill_Deadline : constant Ada.Real_Time.Time :=
               Ada.Real_Time.Clock + Ada.Real_Time.Seconds (5);
          begin
-            Signal_Process_Group (15, Fallback_To_Child => True);
+            Signal_Process_Group (Hostkit.Signals.Signal_Terminate, Fallback_To_Child => True);
             begin
                loop
                   declare
                      Remaining : constant Integer := Milliseconds_Until (Kill_Deadline);
                   begin
                      if Remaining = 0 then
-                        Signal_Process_Group (9);
+                        Signal_Process_Group (Hostkit.Signals.Signal_Kill);
                         exit;
                      end if;
                      GNAT.Expect.Expect
                        (Descriptor, Match, ".+", Timeout => Remaining);
                      if Match = GNAT.Expect.Expect_Timeout then
-                        Signal_Process_Group (9);
+                        Signal_Process_Group (Hostkit.Signals.Signal_Kill);
                         exit;
                      end if;
                   end;
@@ -377,7 +372,7 @@ package body Ada_Quality.Execution is
                when GNAT.Expect.Process_Died =>
                   --  The session leader may exit on TERM while a descendant ignores it.
                   --  Kill the remaining process group before releasing the workspace.
-                  Signal_Process_Group (9);
+                  Signal_Process_Group (Hostkit.Signals.Signal_Kill);
             end;
          end Drain_After_Timeout;
       begin

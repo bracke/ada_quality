@@ -1,14 +1,17 @@
 with Ada.Streams;
 with Ada.Directories;
 with Ada.Strings.Fixed;
-with Ada_Quality.POSIX;
+with Ada_Quality.Descriptor_IO;
 with Ada_Quality.Resource_Limits;
 with CryptoLib.Ed25519;
 with CryptoLib.Errors;
 with CryptoLib.Hashes;
 with CryptoLib.Random;
 with CryptoLib.Secure_Wipe;
-with Interfaces.C;
+with GNAT.OS_Lib;
+with Hostkit.Descriptors;
+with Hostkit.Held_Entries;
+with Hostkit.Private_Paths;
 with Project_Tools.Files;
 with Project_Tools.Links;
 
@@ -17,9 +20,10 @@ package body Ada_Quality.Artifact_Signing is
    use type Ada.Streams.Stream_Element_Array;
    use type Ada.Streams.Stream_Element_Offset;
    use type CryptoLib.Errors.Status;
-   use type Interfaces.C.int;
-   use type Interfaces.C.long;
-   use Ada_Quality.POSIX;
+   use type Hostkit.Held_Entries.Entry_Kind;
+   use type Hostkit.Private_Paths.Create_Outcome;
+   use Ada_Quality.Descriptor_IO;
+   use Hostkit.Descriptors;
 
    Private_Format   : constant String := "ada-quality-ed25519-private-v1";
    Public_Format    : constant String := "ada-quality-ed25519-public-v1";
@@ -48,37 +52,64 @@ package body Ada_Quality.Artifact_Signing is
       Result : out String);
 
    procedure Write_All
-     (Descriptor : Interfaces.C.int; Content, Label : String)
+     (Descriptor : Hostkit.Descriptors.Descriptor; Content, Label : String)
    is
       Written : Natural := 0;
    begin
       while Written < Content'Length loop
          declare
-            Count : constant Interfaces.C.long := Write
+            Count : constant Integer := Write
               (Descriptor, Content (Content'First + Written)'Address,
-               Interfaces.C.size_t (Content'Length - Written));
+               Content'Length - Written);
          begin
             if Count <= 0 then
                raise Signing_Error with "cannot write " & Label;
             end if;
-            Written := Written + Natural (Count);
+            Written := Written + Count;
          end;
       end loop;
    end Write_All;
+
+   function Create_Private (Path : String; Item : out Hostkit.Descriptors.Descriptor) return Boolean is
+     (Hostkit.Private_Paths.Create_File (Path, Item) = Hostkit.Private_Paths.Created);
+
+   function Open_Ordinary (Path : String; Item : out Hostkit.Descriptors.Descriptor) return Boolean is
+      Kind : Hostkit.Held_Entries.Entry_Kind;
+   begin
+      if not Hostkit.Held_Entries.Open (Path, Item, Kind) then
+         return False;
+      elsif Kind /= Hostkit.Held_Entries.Regular_File then
+         Close (Item);
+         return False;
+      end if;
+      return True;
+   end Open_Ordinary;
+
+   --  Open the trust store and hold it, so that its keys are looked up in it alone.
+   function Open_Store (Store : String) return Hostkit.Descriptors.Descriptor is
+      Item : Hostkit.Descriptors.Descriptor;
+      Kind : Hostkit.Held_Entries.Entry_Kind;
+   begin
+      if not Hostkit.Held_Entries.Open (Store, Item, Kind) then
+         raise Signing_Error with "cannot open trust store securely: " & Store;
+      elsif Kind /= Hostkit.Held_Entries.Directory then
+         Close (Item);
+         raise Signing_Error with "cannot open trust store securely: " & Store;
+      end if;
+      return Item;
+   end Open_Store;
 
    procedure Create_Key_File
      (Path, Content, Label : String;
       Private_File : Boolean;
       Created : out Boolean)
    is
-      Descriptor : Interfaces.C.int := -1;
+      Descriptor : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
    begin
       Created := False;
-      Descriptor :=
-        (if Private_File
-         then Create_Private (Interfaces.C.To_C (Path))
-         else Create_Public (Interfaces.C.To_C (Path)));
-      if Descriptor < 0 then
+      if not (if Private_File then Create_Private (Path, Descriptor)
+              else Open_File (Path, Open_Write_Exclusive, Descriptor))
+      then
          raise Signing_Error with Label & " destination already exists or is unsafe";
       end if;
       Created := True;
@@ -101,7 +132,7 @@ package body Ada_Quality.Artifact_Signing is
       Public  : Key_Array;
       Created : out Boolean)
    is
-      Descriptor : Interfaces.C.int := -1;
+      Descriptor : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
       Encoded    : aliased String (1 .. Seed'Length * 2);
 
       procedure Wipe_Encoded is
@@ -110,8 +141,7 @@ package body Ada_Quality.Artifact_Signing is
       end Wipe_Encoded;
    begin
       Created := False;
-      Descriptor := Create_Private (Interfaces.C.To_C (Path));
-      if Descriptor < 0 then
+      if not Create_Private (Path, Descriptor) then
          raise Signing_Error with
            "private key destination already exists or is unsafe";
       end if;
@@ -290,15 +320,15 @@ package body Ada_Quality.Artifact_Signing is
    end Content_Value;
 
    function Read_Descriptor
-     (Descriptor : Interfaces.C.int; Label : String) return String;
+     (Descriptor : Hostkit.Descriptors.Descriptor; Label : String) return String;
 
    procedure Read_Descriptor
-     (Descriptor : Interfaces.C.int;
+     (Descriptor : Hostkit.Descriptors.Descriptor;
       Buffer     : out String;
       Last       : out Natural;
       Label      : String)
    is
-      Count : Interfaces.C.long;
+      Count : Integer;
    begin
       Last := 0;
       loop
@@ -307,13 +337,13 @@ package body Ada_Quality.Artifact_Signing is
          end if;
          Count := Read
            (Descriptor, Buffer (Buffer'First + Last)'Address,
-            Interfaces.C.size_t (Buffer'Length - Last));
+            Buffer'Length - Last);
          if Count < 0 then
             raise Signing_Error with "cannot read " & Label;
          elsif Count = 0 then
             exit;
          end if;
-         Last := Last + Natural (Count);
+         Last := Last + Count;
          if Last > Ada_Quality.Resource_Limits.Maximum_Security_Metadata_Bytes then
             raise Signing_Error with Label & " exceeds the supported size";
          end if;
@@ -325,7 +355,7 @@ package body Ada_Quality.Artifact_Signing is
       Seed   : out Key_Array;
       Public : out Key_Array)
    is
-      Descriptor : Interfaces.C.int := -1;
+      Descriptor : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
       Buffer : aliased String
         (1 .. Ada_Quality.Resource_Limits.Maximum_Security_Metadata_Bytes + 1);
       Last : Natural := 0;
@@ -335,11 +365,7 @@ package body Ada_Quality.Artifact_Signing is
          CryptoLib.Secure_Wipe.Wipe (Buffer'Address, Buffer'Length);
       end Wipe_Buffer;
    begin
-      Descriptor := Open_Read_Nofollow (Interfaces.C.To_C (Path));
-      if Descriptor < 0 or else Descriptor_Kind (Descriptor) /= 1 then
-         if Descriptor >= 0 then
-            Close (Descriptor);
-         end if;
+      if not Open_Ordinary (Path, Descriptor) then
          raise Signing_Error with
            "key file is missing, linked, or not an ordinary file: " & Path;
       end if;
@@ -366,13 +392,9 @@ package body Ada_Quality.Artifact_Signing is
    end Load_Private_Key;
 
    function Formatted_Content (Path, Expected : String) return String is
-      Descriptor : Interfaces.C.int := -1;
+      Descriptor : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
    begin
-      Descriptor := Open_Read_Nofollow (Interfaces.C.To_C (Path));
-      if Descriptor < 0 or else Descriptor_Kind (Descriptor) /= 1 then
-         if Descriptor >= 0 then
-            Close (Descriptor);
-         end if;
+      if not Open_Ordinary (Path, Descriptor) then
          raise Signing_Error with
            "key or signature file is missing, linked, or not an ordinary file: " & Path;
       end if;
@@ -393,26 +415,26 @@ package body Ada_Quality.Artifact_Signing is
          raise;
    end Formatted_Content;
 
-   function Read_Descriptor (Descriptor : Interfaces.C.int; Label : String) return String is
+   function Read_Descriptor (Descriptor : Hostkit.Descriptors.Descriptor; Label : String) return String is
       Result : Unbounded_String;
       Buffer : String (1 .. 4_096);
    begin
       loop
          declare
-            Count : constant Interfaces.C.long := Read
+            Count : constant Integer := Read
               (Descriptor, Buffer (Buffer'First)'Address,
-               Interfaces.C.size_t (Buffer'Length));
+               Buffer'Length);
          begin
             if Count < 0 then
                raise Signing_Error with "cannot read " & Label;
             elsif Count = 0 then
                exit;
-            elsif Length (Result) + Natural (Count) >
+            elsif Length (Result) + Count >
               Ada_Quality.Resource_Limits.Maximum_Security_Metadata_Bytes
             then
                raise Signing_Error with Label & " exceeds the supported size";
             end if;
-            Append (Result, Buffer (Buffer'First .. Buffer'First + Natural (Count) - 1));
+            Append (Result, Buffer (Buffer'First .. Buffer'First + Count - 1));
          end;
       end loop;
       return To_String (Result);
@@ -420,26 +442,26 @@ package body Ada_Quality.Artifact_Signing is
 
    procedure Open_Artifact_Content
      (Artifact   : String;
-      Descriptor : out Interfaces.C.int;
+      Descriptor : out Hostkit.Descriptors.Descriptor;
       Kind       : out Project_Tools.Files.Unbounded_String)
    is
-      Root_FD : Interfaces.C.int := -1;
-      Child_FD : Interfaces.C.int := -1;
+      Root_FD : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
+      Child_FD : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
+      Entry_Kind : Hostkit.Held_Entries.Entry_Kind;
    begin
-      Descriptor := -1;
-      Root_FD := Open_Read_Nofollow (Interfaces.C.To_C (Artifact));
-      if Root_FD < 0 then
+      Descriptor := Invalid;
+      if not Hostkit.Held_Entries.Open (Artifact, Root_FD, Entry_Kind) then
          raise Signing_Error with "artifact is missing, linked, or unsafe: " & Artifact;
       end if;
-      case Descriptor_Kind (Root_FD) is
-         when 1 =>
+      case Entry_Kind is
+         when Hostkit.Held_Entries.Regular_File =>
             Kind := To_Unbounded_String (Export_Kind);
             Descriptor := Root_FD;
-            Root_FD := -1;
-         when 2 =>
-            Child_FD := Open_Child_Nofollow
-              (Root_FD, Interfaces.C.To_C (Backup_Manifest));
-            if Child_FD < 0 or else Descriptor_Kind (Child_FD) /= 1 then
+            Root_FD := Invalid;
+         when Hostkit.Held_Entries.Directory =>
+            if not Hostkit.Held_Entries.Open_In (Root_FD, Backup_Manifest, Child_FD, Entry_Kind)
+              or else Entry_Kind /= Hostkit.Held_Entries.Regular_File
+            then
                raise Signing_Error with
                  "physical backup manifest is missing, linked, or unsafe: " & Artifact;
             end if;
@@ -448,8 +470,8 @@ package body Ada_Quality.Artifact_Signing is
             end if;
             Kind := To_Unbounded_String (Backup_Kind);
             Descriptor := Child_FD;
-            Child_FD := -1;
-         when others =>
+            Child_FD := Invalid;
+         when Hostkit.Held_Entries.Other_Entry =>
             raise Signing_Error with "artifact is not an ordinary file or directory: " & Artifact;
       end case;
    exception
@@ -460,7 +482,7 @@ package body Ada_Quality.Artifact_Signing is
    end Open_Artifact_Content;
 
    function Digest
-     (Descriptor : Interfaces.C.int;
+     (Descriptor : Hostkit.Descriptors.Descriptor;
       Kind, Label : String) return Digest_Array
    is
       Context : CryptoLib.Hashes.SHA256_Context;
@@ -473,9 +495,9 @@ package body Ada_Quality.Artifact_Signing is
         (Context, Bytes (Signature_Format & ASCII.LF & Kind & ASCII.LF));
       loop
          declare
-            Count : constant Interfaces.C.long := Read
+            Count : constant Integer := Read
               (Descriptor, Buffer (Buffer'First)'Address,
-               Interfaces.C.size_t (Buffer'Length));
+               Buffer'Length);
          begin
             if Count < 0 then
                raise Signing_Error with "cannot read artifact for signing: " & Label;
@@ -528,7 +550,7 @@ package body Ada_Quality.Artifact_Signing is
    procedure Verify_Content (Artifact, Public_Content : String);
 
    function Inspect (Artifact : String) return Signature_Info is
-      Descriptor : Interfaces.C.int := -1;
+      Descriptor : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
       Kind       : Project_Tools.Files.Unbounded_String;
    begin
       Open_Artifact_Content (Artifact, Descriptor, Kind);
@@ -596,20 +618,15 @@ package body Ada_Quality.Artifact_Signing is
    procedure Create_Trusted_Key
      (Store, Name, Content : String)
    is
-      Directory_FD : Interfaces.C.int := -1;
-      File_FD      : Interfaces.C.int := -1;
+      Directory_FD : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
+      File_FD      : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
       Created      : Boolean := False;
       Temp_Name    : constant String :=
         "." & Name & ".tmp-" & Ada.Strings.Fixed.Trim
-          (Interfaces.C.int'Image (Process_Id), Ada.Strings.Both);
+          (Integer'Image (GNAT.OS_Lib.Pid_To_Integer (GNAT.OS_Lib.Current_Process_Id)), Ada.Strings.Both);
    begin
-      Directory_FD := Open_Directory_Nofollow (Interfaces.C.To_C (Store));
-      if Directory_FD < 0 then
-         raise Signing_Error with "cannot open trust store securely: " & Store;
-      end if;
-      File_FD := Create_Public_At
-        (Directory_FD, Interfaces.C.To_C (Temp_Name));
-      if File_FD < 0 then
+      Directory_FD := Open_Store (Store);
+      if not Hostkit.Held_Entries.Create_In (Directory_FD, Temp_Name, File_FD) then
          raise Signing_Error with "trusted key destination already exists or is unsafe: " & Name;
       end if;
       Created := True;
@@ -617,14 +634,8 @@ package body Ada_Quality.Artifact_Signing is
       if not Close_Succeeded (File_FD) then
          raise Signing_Error with "cannot complete trusted key: " & Name;
       end if;
-      if Link_At
-        (Directory_FD, Interfaces.C.To_C (Temp_Name),
-         Directory_FD, Interfaces.C.To_C (Name), 0) /= 0
-      then
+      if not Hostkit.Held_Entries.Move_In (Directory_FD, Temp_Name, Name) then
          raise Signing_Error with "trusted key destination already exists or is unsafe: " & Name;
-      end if;
-      if Unlink_At (Directory_FD, Interfaces.C.To_C (Temp_Name), 0) /= 0 then
-         raise Signing_Error with "cannot complete trusted key: " & Name;
       end if;
       Created := False;
       if not Close_Succeeded (Directory_FD) then
@@ -633,9 +644,9 @@ package body Ada_Quality.Artifact_Signing is
    exception
       when others =>
          Close (File_FD);
-         if Created and then Directory_FD >= 0 then
-            declare Ignored : constant Interfaces.C.int :=
-              Unlink_At (Directory_FD, Interfaces.C.To_C (Temp_Name), 0);
+         if Created and then Is_Valid (Directory_FD) then
+            declare Ignored : constant Boolean :=
+              Hostkit.Held_Entries.Delete_In (Directory_FD, Temp_Name);
               pragma Unreferenced (Ignored);
             begin null; end;
          end if;
@@ -689,7 +700,7 @@ package body Ada_Quality.Artifact_Signing is
    end Generate_Keypair;
 
    procedure Sign (Artifact, Private_Key_Path : String) is
-      Descriptor : Interfaces.C.int := -1;
+      Descriptor : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
       Kind : Project_Tools.Files.Unbounded_String;
       Seed, Public, Derived : Key_Array;
       Signature : Signature_Array;
@@ -740,7 +751,7 @@ package body Ada_Quality.Artifact_Signing is
    end Sign;
 
    procedure Verify_Content (Artifact, Public_Content : String) is
-      Descriptor : Interfaces.C.int := -1;
+      Descriptor : Hostkit.Descriptors.Descriptor := Hostkit.Descriptors.Invalid;
       Kind : Project_Tools.Files.Unbounded_String;
       Public : Key_Array;
       Signature : Signature_Array;

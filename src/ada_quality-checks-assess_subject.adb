@@ -702,14 +702,27 @@ is
    end Build_Release_Checker;
 
    procedure Measure_Release is
-   begin
-   if Rejected (Build_Run) or else Rejected (Validation_Run) or else
-     Rejected (Test_Run_1) or else Rejected (Test_Run_2)
-   then
-      Add (Blocked_Result
-        (REL_01, "release unrun after candidate failure", "requires BLD-01, BLD-02, TST-01 and TST-04"));
-   elsif Release_Checker'Length > 0 then
-      declare
+
+      --  Whether the checker is one that reports what it will run, and then each receipt.
+      function Is_Versioned return Boolean is
+        (Has_Candidate and then Release_Project'Length > 0
+         and then Relative (Root, Release_Project) = "tools/model_runner_check_all.gpr"
+         and then Project_Tools.Files.File_Exists (Root & "/tools/src/check_all.adb")
+         and then Contains
+           (Ada_Quality.Bounded_Files.Read (Root & "/tools/src/check_all.adb", Maximum_File_Bytes),
+            "gate-plan-v1"));
+
+      function Succeeded (Run : Ada_Quality.Execution.Run_Result) return Boolean is
+        (Run.Status = Ada_Quality.Execution.Completed and then Run.Exit_Code = 0);
+
+      --  Whether a versioned checker that passed left a receipt for each gate it had planned.
+      function Has_Receipts (Plan : Ada_Quality.Execution.Run_Result) return Boolean is
+        (Succeeded (Plan) and then not Plan.Truncated and then not Release_Run.Truncated
+         and then Ada_Quality.Release_Checkers.Complete_Acceptance
+           (To_String (Plan.Output), To_String (Release_Run.Output)));
+
+      --  Build and run the declared release checker and record REL-01.
+      procedure Check_Release is
          Staged_Checker : constant String := Project_Tools.Files.Join
            (To_String (Execution_Root), Relative (Root, Release_Checker));
          Staged_Project : constant String :=
@@ -718,12 +731,7 @@ is
               (To_String (Execution_Root), Relative (Root, Release_Project)));
          Result_Recorded : Boolean := False;
          Gate_Plan : Ada_Quality.Execution.Run_Result;
-         Versioned : constant Boolean := Has_Candidate and then Release_Project'Length > 0
-           and then Relative (Root, Release_Project) = "tools/model_runner_check_all.gpr"
-           and then Project_Tools.Files.File_Exists (Root & "/tools/src/check_all.adb")
-           and then Contains
-             (Ada_Quality.Bounded_Files.Read (Root & "/tools/src/check_all.adb", Maximum_File_Bytes),
-              "gate-plan-v1");
+         Versioned : constant Boolean := Is_Versioned;
       begin
          Build_Release_Checker (Staged_Project, Staged_Checker, Result_Recorded);
          if not Result_Recorded and then Project_Tools.Files.File_Exists (Staged_Checker) then
@@ -749,13 +757,7 @@ is
                   then 0
                   else Release_Run.Exit_Code);
             end if;
-            if Versioned and then Release_Run.Status = Ada_Quality.Execution.Completed and then
-              Release_Run.Exit_Code = 0 and then
-              (Gate_Plan.Status /= Ada_Quality.Execution.Completed or else Gate_Plan.Exit_Code /= 0
-               or else Gate_Plan.Truncated or else Release_Run.Truncated or else
-               not Ada_Quality.Release_Checkers.Complete_Acceptance
-                 (To_String (Gate_Plan.Output), To_String (Release_Run.Output)))
-            then
+            if Versioned and then Succeeded (Release_Run) and then not Has_Receipts (Gate_Plan) then
                Add (Blocked_Result (REL_01, "incomplete acceptance receipts", Staged_Checker));
             else
                Add (Tool_Result (REL_01, Release_Run, "release checker passes", "release checker failed"));
@@ -764,7 +766,15 @@ is
             Add (Violated
               (REL_01, "release checker build did not produce its declared executable", Staged_Checker));
          end if;
-      end;
+      end Check_Release;
+   begin
+   if Rejected (Build_Run) or else Rejected (Validation_Run) or else
+     Rejected (Test_Run_1) or else Rejected (Test_Run_2)
+   then
+      Add (Blocked_Result
+        (REL_01, "release unrun after candidate failure", "requires BLD-01, BLD-02, TST-01 and TST-04"));
+   elsif Release_Checker'Length > 0 then
+      Check_Release;
    else
       Add (Blocked_Result (REL_01, "release checker missing", Root));
    end if;

@@ -9,7 +9,6 @@ with Ada.Strings.Unbounded.Text_IO;
 with Ada.Text_IO;
 with GNAT.OS_Lib;
 with Interfaces;
-with Interfaces.C;
 with Project_Tools.Files;
 with Project_Tools.Gcov;
 with Project_Tools.Processes;
@@ -17,7 +16,8 @@ with Ada_Quality.Checks;
 with Ada_Quality.Bounded_Files;
 with Ada_Quality.Coverage;
 with Ada_Quality.Artifact_Signing;
-with Ada_Quality.POSIX;
+with Hostkit.Fs;
+with Hostkit.Locks;
 with Ada_Quality.Temporary_Directories;
 with Ada_Quality.Resource_Limits;
 with Ada_Quality.Types;
@@ -26,7 +26,7 @@ with Ada_Quality.Types;
 procedure Ada_Quality_Coverage is
    --  Isolated coverage entry point with concurrency locking and deterministic stability checks.
    use Ada.Strings.Unbounded;
-   use type Interfaces.C.int;
+   use type Hostkit.Locks.Lock_Outcome;
 
    Root : constant String :=
      Project_Tools.Files.Find_Root_Upward (Ada.Directories.Current_Directory, "ada_quality.gpr");
@@ -54,34 +54,21 @@ procedure Ada_Quality_Coverage is
    function Lock_Path return String;
 
    type Coverage_Lock is new Ada.Finalization.Limited_Controlled with record
-      Descriptor : Interfaces.C.int := -1;
+      Held : Hostkit.Locks.Lock;
    end record;
 
    overriding procedure Finalize (Item : in out Coverage_Lock);
 
    procedure Acquire (Item : in out Coverage_Lock; Success : out Boolean) is
-      Descriptor : Interfaces.C.int;
    begin
-      Descriptor := Ada_Quality.POSIX.Try_Lock_File (Interfaces.C.To_C (Lock_Path));
-      if Descriptor < 0 then
-         Success := False;
-      else
-         Item.Descriptor := Descriptor;
-         Success := True;
-      end if;
+      Success := not Hostkit.Fs.Is_Link (Lock_Path)
+        and then Hostkit.Locks.Acquire (Lock_Path, Hostkit.Locks.Lock_Exclusive, False, Item.Held)
+                 = Hostkit.Locks.Lock_Ok;
    end Acquire;
 
    overriding procedure Finalize (Item : in out Coverage_Lock) is
    begin
-      if Item.Descriptor >= 0 then
-         declare
-            Ignored : constant Interfaces.C.int := Ada_Quality.POSIX.Close_Raw (Item.Descriptor);
-            pragma Unreferenced (Ignored);
-         begin
-            null;
-         end;
-      end if;
-      Item.Descriptor := -1;
+      Hostkit.Locks.Release (Item.Held);
    end Finalize;
 
    Lock : Coverage_Lock;
@@ -109,9 +96,7 @@ procedure Ada_Quality_Coverage is
 
       procedure Replace (Source, Target : String) is
       begin
-         if Ada_Quality.POSIX.Rename
-           (Interfaces.C.To_C (Source), Interfaces.C.To_C (Target)) /= 0
-         then
+         if not Hostkit.Fs.Replace_File (Source, Target) then
             raise Program_Error with "could not atomically publish coverage artifact: " & Target;
          end if;
       end Replace;
